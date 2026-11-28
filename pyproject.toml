@@ -1,0 +1,63 @@
+[project]
+name = "unframe-me"
+version = "0.1.0"
+description = "Offline Linux desktop person cutouts and batch image editing"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "PySide6>=6.8,<7",
+    "Pillow>=11,<13",
+    "numpy>=2,<3",
+    "opencv-python-headless>=4.10,<5",
+    "torch>=2.6,<3",
+    "torchvision>=0.21,<1",
+    "ai-edge-litert>=1.2,<3",
+    "platformdirs>=4,<5",
+]
+
+[project.scripts]
+unframe-me = "unframe_me.app:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.9"]
+release = ["build>=1,<2", "hatchling>=1,<2", "pyinstaller>=6,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/scripts",
+    "/packaging",
+    "/.github",
+    "/pyproject.toml",
+    "/uv.lock",
+    "/README.md",
+    "/THIRD_PARTY_NOTICES.md",
+    "/LICENSE*",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-include = ["*.spec"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

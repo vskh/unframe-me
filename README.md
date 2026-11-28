@@ -1,0 +1,262 @@
+<div align="center">
+
+# ✂️ Unframe Me
+
+**Remove backgrounds from photos of people — offline, in batches, on your own computer.**
+
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey)
+![Offline](https://img.shields.io/badge/processing-100%25%20offline-success)
+![AI generated](https://img.shields.io/badge/code-AI%20generated-blueviolet)
+
+</div>
+
+Unframe Me is a desktop app that finds the people in your photos and saves
+them as transparent PNGs. Keep whole people, or just their faces. Fine-tune the
+result with a brush, then export a whole folder at once. Your photos are never
+uploaded anywhere, and your originals are never modified.
+
+> [!NOTE]
+> **This project is AI generated.** Its code, tests, build pipeline and
+> documentation were written by an AI coding assistant under human direction.
+> Treat it like any other early-stage software: check the results before
+> relying on them.
+
+> [!IMPORTANT]
+> **Non-commercial use only.** Face only mode uses a face-parsing model trained
+> on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), whose
+> terms allow only non-commercial research and education. See
+> [Models and licenses](#-models-and-licenses).
+
+---
+
+## ✨ Key features
+
+| | |
+| --- | --- |
+| 🧍 **Whole person** | Cuts out each detected person, including hair, body and clothes. |
+| 🙂 **Face only** | Keeps facial skin, eyebrows, eyes, glasses, nose and lips. Removes hair, ears, neck, hats and earrings. |
+| 👥 **Choose who stays** | Every detected person or face can be kept or excluded with one click. |
+| 🖌️ **Brush corrections** | **Erase** stray background or **Restore** missed areas, with undo. |
+| 📁 **Batch processing** | Select many photos and detect or export them in one go. |
+| 💾 **Picks up where you left off** | Selections and brush edits are saved automatically and survive restarts. |
+| 🔒 **Private by design** | After a one-time model download, everything runs locally. No uploads, no telemetry. |
+| 🛡️ **Safe exports** | Originals are never touched; existing files are never overwritten. |
+
+Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
+
+---
+
+## 📦 Installation
+
+### Option A: portable app (no Python needed)
+
+1. Download the archive for your system from the project's GitHub Actions
+   build artifacts:
+   - **Linux:** `UnframeMe-linux-x86_64.tar.gz`
+   - **Windows:** `UnframeMe-windows-x86_64.zip`
+2. Extract the **whole** archive. Keep the `_internal` folder next to the
+   executable.
+3. Run `UnframeMe/UnframeMe` (Linux) or `UnframeMe\UnframeMe.exe`
+   (Windows).
+
+> [!TIP]
+> The Linux build targets Ubuntu 24.04 and newer compatible systems. The
+> Windows build is unsigned, so SmartScreen may ask you to confirm before it
+> runs.
+
+### Option B: run from source
+
+**Linux:**
+
+```sh
+./scripts/setup.sh
+./scripts/launch.sh /path/to/pictures
+```
+
+`setup.sh` creates an isolated Python 3.12 environment from the committed
+`uv.lock` and adds **Unframe Me** to your application menu. It needs either
+`uv` or Python's `pip`. Your system Python is left untouched.
+
+**Windows** (PowerShell, with [uv](https://docs.astral.sh/uv/) installed):
+
+```powershell
+uv sync --locked --python 3.12
+.\.venv\Scripts\unframe-me.exe C:\path\to\pictures
+```
+
+### Download the models (once)
+
+Open **Settings → Set up models…**, or run:
+
+```sh
+.venv/bin/unframe-me --setup-models
+```
+
+This downloads about 225 MiB of model weights and verifies their SHA-256
+checksums. Nothing is downloaded at any other time. To reuse weights you
+already have, point `UNFRAME_ME_MODELS` at a folder containing
+`maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth`, `face_detection_yunet_2023mar.onnx`
+and `face_parsing_resnet18.onnx`.
+
+---
+
+## 🚀 How to use
+
+1. **Open a folder** (Ctrl+O). Your photos appear in the gallery.
+2. **Pick what to keep** with the **Whole person | Face only** toggle in the
+   toolbar. The choice is remembered and used for export.
+3. **Detect.** Use **Detect current** (Ctrl+D) for the photo you're viewing, or
+   Ctrl/Shift-click several photos and use **Detect selected**.
+4. **Review the subjects.** All detected people are kept to start with. Click a
+   person, their face box, or their checkbox in the list to exclude or include
+   them.
+5. **Touch up** with the editing mode menu:
+   - **Erase** removes areas from the cutout.
+   - **Restore** adds areas back. It also works when nobody was detected.
+   - Adjust **Brush size**, and use **Undo brush** (Ctrl+Z) or
+     **Reset brushes** as needed.
+6. **Export PNGs** (Ctrl+E) and choose an output folder. Selected photos are
+   exported, or the current photo if none are selected. Photos that haven't
+   been detected yet are detected first.
+
+### Reading the preview
+
+- **Blue face boxes** belong to a detected person; clicking one toggles that
+  person.
+- **Amber face boxes** couldn't be matched to a single person. Use the person
+  list for overlapping bodies.
+- Tick **Original** to compare with the source photo, and untick **Outlines**
+  to hide the boxes.
+
+Face only and Whole person keep separate selections and brush edits, so
+switching between them never loses work. Unframe Me detects faces; it does
+not recognize who anyone is.
+
+### Shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Open folder | Ctrl+O |
+| Detect current photo | Ctrl+D |
+| Export PNGs | Ctrl+E |
+| Undo brush stroke | Ctrl+Z |
+| Previous / next photo | ← / → |
+| Fullscreen / leave fullscreen | F11 / Esc |
+| Zoom | Mouse wheel |
+
+Choose **Pan** in the editing mode menu to drag the view, and **Fit** to reset
+the zoom.
+
+### Output files
+
+Cutouts are named `<photo>_<ext>_cutout.png`, or `<photo>_<ext>_face_cutout.png`
+in Face only mode. If a name is taken, a number is added instead of
+overwriting. Exports use the original full resolution and orientation.
+Photos where nothing is selected are skipped and listed for review.
+
+---
+
+## 🎯 Quality and hardware
+
+- **CPU is the supported baseline.** In testing, a portrait photo used about
+  800 MiB of memory on an Intel i7-8650U laptop.
+- **NVIDIA GPU (optional):** **Settings → Processing device → CUDA** uses a
+  CUDA-enabled PyTorch install if one is present, and falls back to CPU if not.
+  The default install is CPU-only. Intel integrated graphics acceleration is not
+  supported.
+- Detection runs on a copy scaled to at most 1280 px per side; the mask is then
+  scaled back onto the full-resolution original.
+- The person model is not a hair-matting tool. Fine hair, small or overlapping
+  people, and hands touching the face may need a few brush strokes.
+
+> [!WARNING]
+> Cutouts are **not a secure redaction tool**. Fully transparent pixels are
+> cleared, but soft edges still contain original colors.
+
+---
+
+## 🗂️ Where data is stored
+
+| | Linux | Windows |
+| --- | --- | --- |
+| Saved edits and models | `~/.local/share/unframe-me` | `%LOCALAPPDATA%\unframe-me` |
+| Preferences | `~/.config/unframe-me` | `%LOCALAPPDATA%\unframe-me` |
+
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `UNFRAME_ME_MODELS` override these
+locations on either platform. If a source photo changes, its saved edits are
+discarded rather than misapplied. Data from the project's former name
+(`bg-remover`) is moved to the new folders automatically on first start.
+
+---
+
+## 🛠️ Development
+
+```sh
+uv sync --locked
+.venv/bin/ruff check src tests
+.venv/bin/ruff format --check src tests
+QT_QPA_PLATFORM=offscreen .venv/bin/pytest
+```
+
+The test suite uses synthetic images and stubbed models, so it never downloads
+anything. Two opt-in checks run the real models offline once they're set up:
+
+```sh
+UNFRAME_ME_TEST_IMAGE=/path/to/portrait.png .venv/bin/pytest tests/test_inference.py -q
+UNFRAME_ME_TEST_SAMPLES=/path/to/samples .venv/bin/pytest tests/test_inference.py -q
+```
+
+The portrait check covers two people, face matching, exclusion, brush edits,
+saved state and export. The samples check needs `closeup_002.jpg` and
+`closeup_049.jpg` in that folder.
+
+### Building packages
+
+PyInstaller does not cross-compile: build Linux packages on Linux and Windows
+packages on Windows.
+
+```sh
+uv sync --locked --group release --python 3.12.16
+uv run --no-sync python -m build --no-isolation
+uv run --no-sync pyinstaller --noconfirm packaging/unframe-me.spec
+uv run --no-sync python scripts/package.py
+```
+
+On Linux, building needs `binutils` plus the GUI, X11/XCB and font libraries
+listed in `.github/workflows/build.yml`.
+
+### Continuous integration
+
+`.github/workflows/build.yml` runs on pull requests, pushes to `main`/`master`,
+`v*` tags and manual runs. Ubuntu 24.04 and Windows Server 2022 jobs install the
+locked dependencies, lint, test, build the source and portable packages,
+smoke-test the frozen app, and upload the archives with SHA-256 checksums.
+Actions are pinned to commits, the workflow has read-only permissions, and it
+never publishes releases automatically.
+
+---
+
+## 📜 Models and licenses
+
+Unframe Me's own code is released under the [MIT License](LICENSE).
+Model weights are **not bundled**; they are downloaded from upstream only when
+you choose to set them up.
+
+| Model | Used for | Terms |
+| --- | --- | --- |
+| [torchvision Mask R-CNN](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.detection.maskrcnn_resnet50_fpn.html) | Finding people | BSD-3-Clause code; COCO-trained [weights may carry their own terms](https://docs.pytorch.org/vision/stable/models.html) |
+| [OpenCV YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | Finding faces | [MIT](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
+| [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing) BiSeNet ResNet18 | Face only mode | MIT code; trained on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), **non-commercial research and education only** |
+
+Dependency licenses, including Qt's LGPL-3.0 terms for redistributing portable
+packages, are summarized in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## 🧭 Not included (yet)
+
+Subfolders, RAW, HEIC, animated images and multipage TIFFs are not processed.
+There are no signed installers, AppImage or macOS builds, no specialized hair
+matting, and no Intel/OpenVINO acceleration.
