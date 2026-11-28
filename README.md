@@ -19,10 +19,13 @@ uploaded anywhere, and your originals are never modified.
 
 ## Screenshot
 
-![Unframe Me desktop app showing a photo in the preview](screenshots/unframe-me.png)
+![Whole person mode showing the original thumbnail and a transparent cutout with person and face outlines](screenshots/unframe-me.png)
 
-*Example photo: [Erik van Muiswinkel, 1991 - 11](https://commons.wikimedia.org/wiki/File:Erik_van_Muiswinkel,_1991_-_11.jpg)
-by Fotopersbureau De Boer (CC0).*
+The library thumbnail shows the original photo. The checkerboard in the
+preview shows where the background was removed.
+
+*Example photo: [Jacqueline Bublitz 2024](https://commons.wikimedia.org/wiki/File:Jacqueline_Bublitz_2024.jpg)
+by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropped.*
 
 > [!NOTE]
 > **This project is AI generated.** Its code, tests, build pipeline and
