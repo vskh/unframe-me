@@ -17,6 +17,13 @@ them as transparent PNGs. Keep whole people, or just their faces. Fine-tune the
 result with a brush, then export a whole folder at once. Your photos are never
 uploaded anywhere, and your originals are never modified.
 
+## Screenshot
+
+![Unframe Me desktop app showing a photo in the preview](screenshots/unframe-me.png)
+
+*Example photo: [Erik van Muiswinkel, 1991 - 11](https://commons.wikimedia.org/wiki/File:Erik_van_Muiswinkel,_1991_-_11.jpg)
+by Fotopersbureau De Boer (CC0).*
+
 > [!NOTE]
 > **This project is AI generated.** Its code, tests, build pipeline and
 > documentation were written by an AI coding assistant under human direction.
