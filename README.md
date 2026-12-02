@@ -62,8 +62,8 @@ Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
 
 ### Option A: portable app (no Python needed)
 
-1. Download the archive for your system from the project's GitHub Actions
-   build artifacts:
+1. Download the archive for your system from the project's
+   [GitHub Releases](https://github.com/vskh/unframe-me/releases) page:
    - **Linux:** `UnframeMe-linux-x86_64.tar.gz`
    - **Windows:** `UnframeMe-windows-x86_64.zip`
    - **macOS (Intel):** `UnframeMe-darwin-x86_64.zip`
@@ -261,10 +261,24 @@ listed in `.github/workflows/build.yml`.
 (Intel and Apple Silicon) jobs install the locked dependencies, lint, test,
 build the source and portable packages, smoke-test the frozen app, and upload
 the archives with SHA-256 checksums.
-Actions are pinned to commits, the workflow has read-only permissions, and it
-never publishes releases automatically.
+Actions are pinned to commits and build jobs have read-only permissions.
 The Intel macOS job also downloads the verified model weights and runs the
 person detector, face detector and face parser in the extracted app.
+
+### Publishing a release
+
+Push a version tag, for example:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Once every platform build passes, a separate `release` job, the only job with
+write access to repository contents, creates the GitHub Release for that tag
+(or reuses an existing one) and attaches all archives, checksums, the wheel and
+the source distribution. GitHub's automatic "Source code" zips remain alongside
+them.
 
 ---
 
