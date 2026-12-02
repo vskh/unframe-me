@@ -6,7 +6,7 @@
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
-![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey)
 ![Offline](https://img.shields.io/badge/processing-100%25%20offline-success)
 ![AI generated](https://img.shields.io/badge/code-AI%20generated-blueviolet)
 
@@ -66,15 +66,24 @@ Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
    build artifacts:
    - **Linux:** `UnframeMe-linux-x86_64.tar.gz`
    - **Windows:** `UnframeMe-windows-x86_64.zip`
-2. Extract the **whole** archive. Keep the `_internal` folder next to the
-   executable.
+   - **macOS (Intel):** `UnframeMe-darwin-x86_64.zip`
+   - **macOS (Apple Silicon):** `UnframeMe-darwin-arm64.zip`
+2. Extract the **whole** archive. On Linux and Windows, keep the `_internal`
+   folder next to the executable.
 3. Run `UnframeMe/UnframeMe` (Linux) or `UnframeMe\UnframeMe.exe`
-   (Windows).
+   (Windows). On macOS, open `UnframeMe.app` or drag it to Applications.
 
 > [!TIP]
 > The Linux build targets Ubuntu 24.04 and newer compatible systems. The
 > Windows build is unsigned, so SmartScreen may ask you to confirm before it
-> runs.
+> runs. macOS builds target macOS 15 (Sequoia) on Intel or Apple Silicon. They
+> are not notarized, so macOS Gatekeeper may require you to approve them in
+> **System Settings → Privacy & Security**.
+>
+> Intel Macs use the last official Intel PyTorch release, 2.2.2, which has a
+> [model-deserialization vulnerability](https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6).
+> Unframe Me verifies the exact person-model bytes against its pinned SHA-256
+> before loading them. Never use untrusted model weights.
 
 ### Option B: run from source
 
@@ -88,6 +97,13 @@ Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
 `setup.sh` creates an isolated Python 3.12 environment from the committed
 `uv.lock` and adds **Unframe Me** to your application menu. It needs either
 `uv` or Python's `pip`. Your system Python is left untouched.
+
+**macOS** (Intel or Apple Silicon, with [uv](https://docs.astral.sh/uv/) installed):
+
+```sh
+uv sync --locked --python 3.12
+.venv/bin/unframe-me /path/to/pictures
+```
 
 **Windows** (PowerShell, with [uv](https://docs.astral.sh/uv/) installed):
 
@@ -157,7 +173,8 @@ not recognize who anyone is.
 | Zoom | Mouse wheel |
 
 Choose **Pan** in the editing mode menu to drag the view, and **Fit** to reset
-the zoom.
+the zoom. On macOS, use Command (⌘) in place of Ctrl for shortcuts and
+selecting multiple photos.
 
 ### Output files
 
@@ -189,13 +206,13 @@ Photos where nothing is selected are skipped and listed for review.
 
 ## 🗂️ Where data is stored
 
-| | Linux | Windows |
-| --- | --- | --- |
-| Saved edits and models | `~/.local/share/unframe-me` | `%LOCALAPPDATA%\unframe-me` |
-| Preferences | `~/.config/unframe-me` | `%LOCALAPPDATA%\unframe-me` |
+| | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Saved edits and models | `~/.local/share/unframe-me` | `%LOCALAPPDATA%\unframe-me` | `~/Library/Application Support/unframe-me` |
+| Preferences | `~/.config/unframe-me` | `%LOCALAPPDATA%\unframe-me` | `~/Library/Application Support/unframe-me` |
 
 `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `UNFRAME_ME_MODELS` override these
-locations on either platform. If a source photo changes, its saved edits are
+locations on all platforms. If a source photo changes, its saved edits are
 discarded rather than misapplied. Data from the project's former name
 (`bg-remover`) is moved to the new folders automatically on first start.
 
@@ -224,8 +241,8 @@ saved state and export. The samples check needs `closeup_002.jpg` and
 
 ### Building packages
 
-PyInstaller does not cross-compile: build Linux packages on Linux and Windows
-packages on Windows.
+PyInstaller does not cross-compile: build each package on its target platform
+and architecture.
 
 ```sh
 uv sync --locked --group release --python 3.12.16
@@ -240,11 +257,14 @@ listed in `.github/workflows/build.yml`.
 ### Continuous integration
 
 `.github/workflows/build.yml` runs on pull requests, pushes to `main`/`master`,
-`v*` tags and manual runs. Ubuntu 24.04 and Windows Server 2022 jobs install the
-locked dependencies, lint, test, build the source and portable packages,
-smoke-test the frozen app, and upload the archives with SHA-256 checksums.
+`v*` tags and manual runs. Ubuntu 24.04, Windows Server 2022 and macOS 15
+(Intel and Apple Silicon) jobs install the locked dependencies, lint, test,
+build the source and portable packages, smoke-test the frozen app, and upload
+the archives with SHA-256 checksums.
 Actions are pinned to commits, the workflow has read-only permissions, and it
 never publishes releases automatically.
+The Intel macOS job also downloads the verified model weights and runs the
+person detector, face detector and face parser in the extracted app.
 
 ---
 
@@ -268,5 +288,5 @@ packages, are summarized in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ## 🧭 Not included (yet)
 
 Subfolders, RAW, HEIC, animated images and multipage TIFFs are not processed.
-There are no signed installers, AppImage or macOS builds, no specialized hair
+There are no signed installers or AppImage, no specialized hair
 matting, and no Intel/OpenVINO acceleration.

@@ -1,7 +1,9 @@
+import sys
 from pathlib import Path
 
 from PyInstaller.building.api import COLLECT, EXE, PYZ
 from PyInstaller.building.build_main import Analysis
+from PyInstaller.building.osx import BUNDLE
 from PyInstaller.utils.hooks import copy_metadata
 
 root = Path(SPECPATH).parent  # noqa: F821
@@ -46,7 +48,7 @@ executable = EXE(
     debug=False,
     strip=False,
     upx=False,
-    console=True,
+    console=sys.platform != "darwin",
 )
 collection = COLLECT(
     executable,
@@ -56,3 +58,10 @@ collection = COLLECT(
     upx=False,
     name="UnframeMe",
 )
+if sys.platform == "darwin":
+    app = BUNDLE(
+        collection,
+        name="UnframeMe.app",
+        bundle_identifier="org.unframeme.app",
+        info_plist={"NSHighResolutionCapable": True},
+    )

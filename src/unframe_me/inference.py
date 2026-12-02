@@ -1,6 +1,7 @@
 """Explicit model setup and local-only person/face inference."""
 
 import hashlib
+import io
 import os
 import tempfile
 import urllib.request
@@ -12,6 +13,7 @@ import numpy as np
 from .paths import data_directory
 
 PERSON_FILE = "maskrcnn_resnet50_fpn_coco-bf2d0c1e.pth"
+PERSON_SHA256 = "bf2d0c1efbc936eeee2bc95a48e80ebc86b891f61b0106485937fc29f9315fc0"
 FACE_FILE = "face_detection_yunet_2023mar.onnx"
 PARSER_FILE = "face_parsing_resnet18.onnx"
 # CelebAMask-HQ labels kept in face-only mode: skin, brows, eyes, glasses, nose, mouth, lips.
@@ -23,7 +25,7 @@ MODEL_SPECS = (
     (
         PERSON_FILE,
         f"https://download.pytorch.org/models/{PERSON_FILE}",
-        "bf2d0c1efbc936eeee2bc95a48e80ebc86b891f61b0106485937fc29f9315fc0",
+        PERSON_SHA256,
     ),
     (
         FACE_FILE,
@@ -57,6 +59,16 @@ def verify_models(directory=None):
         path = directory / filename
         if not path.is_file() or digest(path) != checksum:
             raise RuntimeError(f"Missing or invalid model: {filename}. Use Set up models first.")
+
+
+def load_person_weights(path):
+    """Hash the exact bytes loaded, including with older Intel macOS PyTorch."""
+    import torch
+
+    weights = Path(path).read_bytes()
+    if hashlib.sha256(weights).hexdigest() != PERSON_SHA256:
+        raise RuntimeError(f"Missing or invalid model: {PERSON_FILE}. Use Set up models first.")
+    return torch.load(io.BytesIO(weights), map_location="cpu", weights_only=True)
 
 
 def provision_models(progress=lambda message: None, cancelled=lambda: False):
@@ -225,9 +237,7 @@ class Engine:
             min_size=640,
             max_size=960,
         )
-        model.load_state_dict(
-            torch.load(model_directory() / PERSON_FILE, map_location="cpu", weights_only=True)
-        )
+        model.load_state_dict(load_person_weights(model_directory() / PERSON_FILE))
         model.eval()
         if device == "cuda":
             try:

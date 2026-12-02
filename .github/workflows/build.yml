@@ -20,9 +20,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: windows-2022
+            arch: x86_64
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       QT_QPA_PLATFORM: offscreen
       UV_LINK_MODE: copy
@@ -67,10 +75,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Archive portable app
         run: uv run --no-sync python scripts/package.py
+      - name: Smoke-test extracted app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k dist/UnframeMe-darwin-${{ matrix.arch }}.zip "$RUNNER_TEMP/unframe-me"
+          "$RUNNER_TEMP/unframe-me/UnframeMe.app/Contents/MacOS/UnframeMe" --smoke-test
+      - name: Smoke-test real models (Intel macOS)
+        if: runner.os == 'macOS' && matrix.arch == 'x86_64'
+        env:
+          UNFRAME_ME_MODELS: ${{ runner.temp }}/unframe-me-models
+        run: |
+          uv run --no-sync python -c "from unframe_me.inference import provision_models; provision_models()"
+          "$RUNNER_TEMP/unframe-me/UnframeMe.app/Contents/MacOS/UnframeMe" --inference-smoke-test
       - name: Upload build artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: UnframeMe-${{ runner.os }}-x86_64
+          name: UnframeMe-${{ runner.os }}-${{ matrix.arch }}
           path: |
             dist/*.whl
             dist/*.tar.gz

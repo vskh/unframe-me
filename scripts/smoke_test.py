@@ -1,4 +1,4 @@
-"""Exercise frozen native dependencies and image export without model downloads."""
+"""Exercise frozen dependencies and, optionally, separately provisioned models."""
 
 import tempfile
 from pathlib import Path
@@ -41,3 +41,22 @@ def smoke_test():
     widget.close()
     application.processEvents()
     print("Unframe Me smoke check passed (Qt, PyTorch, torchvision, OpenCV, PNG export).")
+
+
+def inference_smoke_test():
+    """Run all three verified models on synthetic input."""
+    engine = Engine()
+    rgb = np.full((256, 256, 3), 127, dtype=np.uint8)
+    masks, boxes, faces, associations, device = engine.detect(rgb)
+    if masks.shape[1:] != rgb.shape[:2] or len(masks) != len(boxes):
+        raise RuntimeError("Person detection produced invalid output")
+    if len(faces) != len(associations) or device != "cpu":
+        raise RuntimeError("Face detection produced invalid output")
+    face = np.array(
+        [[64, 64, 128, 128, 100, 110, 150, 110, 125, 130, 105, 155, 145, 155, 0.99]],
+        dtype=np.float32,
+    )
+    face_masks = engine.face_masks(rgb, face)
+    if face_masks.shape != (1, *rgb.shape[:2]):
+        raise RuntimeError("Face parsing produced invalid output")
+    print("Unframe Me inference smoke check passed (person detection, faces, face parsing).")

@@ -1,5 +1,6 @@
 """Opt-in real-model verification against a locally supplied portrait."""
 
+import hashlib
 import os
 import urllib.request
 from pathlib import Path
@@ -8,9 +9,30 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from unframe_me import inference
 from unframe_me.imaging import Document, export_png, read_image
-from unframe_me.inference import Engine, detect_faces
+from unframe_me.inference import Engine, detect_faces, load_person_weights
 from unframe_me.storage import Store
+
+
+def test_person_weights_are_verified_as_the_exact_bytes_loaded(tmp_path, monkeypatch):
+    import torch
+
+    path = tmp_path / "weights.pth"
+    original = b"trusted weights"
+    path.write_bytes(original)
+    monkeypatch.setattr(inference, "PERSON_SHA256", hashlib.sha256(original).hexdigest())
+
+    def load(stream, *, map_location, weights_only):
+        path.write_bytes(b"replaced after verification")
+        assert stream.read() == original
+        assert map_location == "cpu" and weights_only
+        return "loaded"
+
+    monkeypatch.setattr(torch, "load", load)
+    assert load_person_weights(path) == "loaded"
+    with pytest.raises(RuntimeError, match="Missing or invalid model"):
+        load_person_weights(path)
 
 
 def test_face_detection_rescales_landmarks_and_merges_duplicate_faces():
