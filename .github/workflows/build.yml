@@ -16,18 +16,22 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.label }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          - label: Linux (x86_64)
+            os: ubuntu-24.04
             arch: x86_64
-          - os: windows-2022
+          - label: Windows (x86_64)
+            os: windows-2022
             arch: x86_64
-          - os: macos-15
+          - label: macOS Apple Silicon (arm64)
+            os: macos-15
             arch: arm64
-          - os: macos-15-intel
+          - label: macOS Intel (x86_64)
+            os: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
