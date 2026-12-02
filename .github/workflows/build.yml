@@ -75,12 +75,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Archive portable app
         run: uv run --no-sync python scripts/package.py
-      - name: Smoke-test extracted app (macOS)
+      - name: Smoke-test app launch (macOS, Intel + Apple Silicon)
         if: runner.os == 'macOS'
         run: |
           ditto -x -k dist/UnframeMe-darwin-${{ matrix.arch }}.zip "$RUNNER_TEMP/unframe-me"
           "$RUNNER_TEMP/unframe-me/UnframeMe.app/Contents/MacOS/UnframeMe" --smoke-test
-      - name: Smoke-test real models (Intel macOS)
+      - name: Smoke-test model inference (macOS, Intel only)
         if: runner.os == 'macOS' && matrix.arch == 'x86_64'
         env:
           UNFRAME_ME_MODELS: ${{ runner.temp }}/unframe-me-models
