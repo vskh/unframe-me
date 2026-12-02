@@ -738,7 +738,7 @@ wheels = [
 
 [[package]]
 name = "unframe-me"
-version = "0.1.0"
+version = "0.99.1"
 source = { editable = "." }
 dependencies = [
     { name = "ai-edge-litert", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
