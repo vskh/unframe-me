@@ -1,6 +1,6 @@
 [project]
 name = "unframe-me"
-version = "0.1.0"
+version = "0.99.1"
 description = "Offline desktop person cutouts and batch image editing"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
