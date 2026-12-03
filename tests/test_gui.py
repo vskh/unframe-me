@@ -3,9 +3,9 @@ import threading
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QMessageBox, QToolButton
+from PySide6.QtWidgets import QCheckBox, QMessageBox, QToolButton
 
 from unframe_me.app import Window
 from unframe_me.imaging import Document
@@ -68,12 +68,17 @@ def test_gallery_navigation_preserves_batch_selection(qtbot, tmp_path, monkeypat
     window.gallery.item(0).setSelected(True)
     window.gallery.item(2).setSelected(True)
     selected = set(window.selected_paths())
-    window.navigate(1)
+    buttons = {button.accessibleName(): button for button in window.findChildren(QToolButton)}
+    qtbot.mouseClick(buttons["Next"], Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: window.document is not None and window.document.path.name == "b.png")
     assert set(window.selected_paths()) == selected
-    window.fullscreen()
+    qtbot.mouseClick(buttons["Previous"], Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: window.document is not None and window.document.path.name == "a.png")
+    assert set(window.selected_paths()) == selected
+    qtbot.mouseClick(buttons["Fullscreen"], Qt.MouseButton.LeftButton)
     assert window.isFullScreen()
-    window.leave_fullscreen()
+    qtbot.mouseClick(buttons["Fullscreen"], Qt.MouseButton.LeftButton)
+    assert not window.isFullScreen()
     window.timer.stop()
     qtbot.waitUntil(lambda: not window.jobs.busy and not window.loader.busy)
     window.close()
@@ -403,10 +408,11 @@ def test_canvas_brush_alignment_after_zoom(qtbot, tmp_path, monkeypatch):
     window.timer.stop()
     window.mode.setCurrentText("Restore")
     window.canvas.fit()
+    buttons = {button.accessibleName(): button for button in window.findChildren(QToolButton)}
     point = window.canvas.mapFromScene(40, 30)
     qtbot.mouseClick(window.canvas.viewport(), Qt.MouseButton.LeftButton, pos=point)
     assert window.document.edits[30, 40] == 1
-    window.undo()
+    qtbot.mouseClick(buttons["Undo brush"], Qt.MouseButton.LeftButton)
     assert not window.document.edits.any()
     window.canvas.scale(2, 2)
     point = window.canvas.mapFromScene(40, 30)
@@ -414,6 +420,14 @@ def test_canvas_brush_alignment_after_zoom(qtbot, tmp_path, monkeypatch):
     qtbot.mouseClick(window.canvas.viewport(), Qt.MouseButton.LeftButton, pos=point)
     assert window.document.edits[30, 40] == 1
     assert not window.original.isChecked()
+    qtbot.mouseClick(buttons["Reset brushes"], Qt.MouseButton.LeftButton)
+    assert not window.document.edits.any()
+    qtbot.mouseClick(buttons["Undo brush"], Qt.MouseButton.LeftButton)
+    assert window.document.edits[30, 40] == 1
+    zoomed = window.canvas.transform().m11()
+    qtbot.mouseClick(buttons["Fit"], Qt.MouseButton.LeftButton)
+    assert window.canvas.fitted
+    assert window.canvas.transform().m11() < zoomed
     qtbot.waitUntil(lambda: not window.jobs.busy and not window.loader.busy)
     window.close()
 
@@ -454,6 +468,125 @@ def test_styled_workspace_has_clear_empty_state_and_settings(qtbot):
     assert window.empty_title.text() == "Make your first cutout"
     assert window.empty_open.isVisible()
     assert window.cuda_action.text() == "CUDA (if available)"
+    assert not window.run_current_action.isEnabled()
+    assert not window.run_all_action.isEnabled()
+    assert not window.cancel_action.isEnabled()
+    assert not window.export_action.isEnabled()
+    buttons = [button for button in window.findChildren(QToolButton) if button.accessibleName()]
+    assert {button.accessibleName() for button in buttons} == {
+        "Open folder",
+        "Run current",
+        "Run all",
+        "Cancel",
+        "Export PNGs",
+        "Settings",
+        "Previous",
+        "Next",
+        "Fit",
+        "Fullscreen",
+        "Undo brush",
+        "Reset brushes",
+    }
+    assert isinstance(window.crop_exports, QCheckBox)
+    assert window.crop_exports.text() == "Crop to subjects"
+    assert "combined detection boxes" in window.crop_exports.toolTip()
+    for button in buttons:
+        assert not button.icon().isNull()
+        assert button.size() == QSize(40, 40)
+        assert button.iconSize() == QSize(24, 24)
+        assert button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+        assert button.toolTip()
+        assert button.isVisibleTo(window)
+    window.close()
+
+
+@pytest.mark.parametrize("operation", ["current", "all", "export", "setup"])
+@pytest.mark.parametrize("outcome", ["success", "failure", "cancel"])
+def test_toolbar_commands_follow_processing_lifecycle(
+    qtbot, tmp_path, monkeypatch, operation, outcome
+):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    for index in range(3):
+        Image.new("RGB", (80, 60), (40 + index, 0, 0)).save(tmp_path / f"{index}.png")
+    window = Window(tmp_path)
+    qtbot.addWidget(window)
+    window.show()
+    window.timer.stop()
+    qtbot.waitUntil(lambda: window.document is not None and not window.loader.busy)
+    window.gallery.clearSelection()
+    window.gallery.item(2).setSelected(True)
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def work():
+        started.set()
+        assert release.wait(5)
+        if outcome == "failure":
+            raise RuntimeError("processing failed")
+
+    def detect(rgb, requested):
+        calls.append(int(rgb[0, 0, 0]))
+        work()
+        return np.full((1, 60, 80), 255, np.uint8), [[0, 0, 80, 60]], [], [], "cpu"
+
+    def provision(progress, cancelled):
+        work()
+        return tmp_path
+
+    monkeypatch.setattr(window.engine, "detect", detect)
+    monkeypatch.setattr("unframe_me.app.provision_models", provision)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(window, "error", lambda message: None)
+    monkeypatch.setattr(
+        "unframe_me.app.QFileDialog.getExistingDirectory", lambda *args: str(tmp_path / "out")
+    )
+    commands = {
+        "current": window.run_current_action.trigger,
+        "all": window.run_all_action.trigger,
+        "export": window.export_action.trigger,
+        "setup": window.setup_models,
+    }
+    try:
+        commands[operation]()
+        qtbot.waitUntil(started.is_set)
+        assert window.cancel_action.isEnabled()
+        assert not window.run_current_action.isEnabled()
+        assert not window.run_all_action.isEnabled()
+        assert not window.export_action.isEnabled()
+        assert not window.folder_action.isEnabled()
+        assert not window.crop_exports.isEnabled()
+        assert not window.settings_button.isEnabled()
+        assert not any(button.isEnabled() for button in window.selection_buttons.values())
+        pending = len(window.jobs.pending)
+        window.detect_all()
+        window.start_batch(window.paths, tmp_path / "other")
+        window.setup_models()
+        assert len(window.jobs.pending) == pending
+        if outcome == "cancel":
+            window.cancel_action.trigger()
+            assert not window.cancel_action.isEnabled()
+            assert not window.run_all_action.isEnabled()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
+    assert not window.cancel_action.isEnabled()
+    assert window.run_current_action.isEnabled()
+    assert window.run_all_action.isEnabled()
+    assert window.export_action.isEnabled()
+    assert window.folder_action.isEnabled()
+    assert window.crop_exports.isEnabled()
+    assert window.settings_button.isEnabled()
+    assert all(button.isEnabled() for button in window.selection_buttons.values())
+    if operation == "all":
+        assert calls == ([40] if outcome == "cancel" else [40, 41, 42])
+    elif operation == "current":
+        assert calls == [40]
+    elif operation == "export":
+        assert calls == [42]
+        assert len(list((tmp_path / "out").glob("*.png"))) == (outcome == "success")
+    else:
+        assert not calls
     window.close()
 
 

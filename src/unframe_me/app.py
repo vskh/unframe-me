@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 
 from .canvas import Canvas, pixmap
 from .gallery import ThumbnailDelegate
+from .icons import toolbar_icon
 from .imaging import (
     FACE_MODE,
     PERSON_MODE,
@@ -89,44 +90,136 @@ class Window(QMainWindow):
         self.batch_review = []
         self.batch_devices = set()
         self.closing = False
+        self.cancelling = False
         self.build_ui()
+        self.update_toolbar_state()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.load_visible_thumbnail)
         self.timer.start(40)
         if folder:
             self.open_folder(folder)
 
-    def action(self, toolbar, text, callback, shortcut=None):
+    def command_button(self, text, icon, tip, *, callback=None, shortcut=None, name="", color=None):
+        button = QToolButton(objectName=name)
+        button.setProperty("commandIcon", True)
+        button.setFixedSize(40, 40)
+        button.setIconSize(QSize(24, 24))
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.setAccessibleName(text)
+        button.setToolTip(tip)
+        if callback is None:
+            button.setText(text)
+            button.setIcon(toolbar_icon(icon))
+            return button
         action = QAction(text, self)
+        action.setIcon(toolbar_icon(icon, color) if color else toolbar_icon(icon))
+        action.setToolTip(tip)
         action.triggered.connect(callback)
         if shortcut:
             action.setShortcut(QKeySequence(shortcut))
-        toolbar.addAction(action)
-        return action
+        self.addAction(action)
+        button.setDefaultAction(action)
+        return button
+
+    def toolbar_section(self, toolbar, title, widgets, *, reserve=0):
+        section = QWidget(objectName="toolbarSection")
+        layout = QVBoxLayout(section)
+        layout.setContentsMargins(2, 0, 2, 0)
+        layout.setSpacing(4)
+        controls = QWidget()
+        controls.setMinimumHeight(40)
+        row = QHBoxLayout(controls)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(5)
+        for widget in widgets:
+            row.addWidget(widget, alignment=Qt.AlignmentFlag.AlignVCenter)
+        if reserve:
+            row.addSpacing(reserve)
+        layout.addWidget(controls)
+        label = QLabel(title, objectName="toolbarSectionTitle")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(label)
+        toolbar.addWidget(section)
+        return section
 
     def build_toolbar(self):
         toolbar = QToolBar("Folder and processing")
         toolbar.setObjectName("commandBar")
         toolbar.setMovable(False)
+        toolbar.setFloatable(False)
         self.addToolBar(toolbar)
         toolbar.addWidget(QLabel("Unframe Me", objectName="brand"))
-        offline = QLabel("Offline", objectName="offlineBadge")
-        offline.setToolTip("Images stay on this computer.")
-        toolbar.addWidget(offline)
         toolbar.addSeparator()
-        self.folder_action = self.action(toolbar, "Open folder", self.choose_folder, "Ctrl+O")
-        self.action(toolbar, "Detect current", self.detect_current, "Ctrl+D")
-        self.action(toolbar, "Detect selected", self.detect_selected)
+        folder = self.command_button(
+            "Open folder",
+            "folder",
+            "Open a folder of photos. Images stay on this computer. (Ctrl+O)",
+            callback=self.choose_folder,
+            shortcut="Ctrl+O",
+        )
+        self.folder_action = folder.defaultAction()
+        self.toolbar_section(toolbar, "Open", [folder])
         toolbar.addSeparator()
-        toolbar.addWidget(self.build_selection_toggle())
+        self.toolbar_section(toolbar, "Mode", [self.build_selection_toggle()])
+        toolbar.addSeparator()
+        current = self.command_button(
+            "Run current",
+            "current",
+            "Detect people and faces again in the current photo, using the selected mode. (Ctrl+D)",
+            callback=self.detect_current,
+            shortcut="Ctrl+D",
+        )
+        self.run_current_action = current.defaultAction()
+        run_all = self.command_button(
+            "Run all",
+            "all",
+            "Detect people and faces in every photo in the open folder, not just selected photos.",
+            callback=self.detect_all,
+        )
+        self.run_all_action = run_all.defaultAction()
+        cancel = self.command_button(
+            "Cancel",
+            "cancel",
+            "Cancel processing and skip queued photos. "
+            "The current processing step may finish first.",
+            callback=self.cancel,
+        )
+        self.cancel_action = cancel.defaultAction()
+        self.toolbar_section(toolbar, "Process", [current, run_all, cancel])
+        toolbar.addSeparator()
+        export = self.command_button(
+            "Export PNGs",
+            "export",
+            "Export selected photos as transparent PNGs, "
+            "or the current photo if none are selected. "
+            "Photos are detected first if needed. Originals are never overwritten. (Ctrl+E)",
+            callback=self.export_selected,
+            shortcut="Ctrl+E",
+            name="exportAction",
+            color="#10251c",
+        )
+        self.export_action = export.defaultAction()
+        self.crop_exports = QCheckBox("Crop to subjects", objectName="cropExports")
+        self.crop_exports.setToolTip(
+            "Crop exported PNGs to the combined detection boxes of kept people or faces. "
+            "Brush edits do not expand the crop. The preview stays full size."
+        )
+        self.crop_exports.setChecked(self.settings.value("crop_exports", False, type=bool))
+        self.crop_exports.toggled.connect(
+            lambda checked: self.settings.setValue("crop_exports", checked)
+        )
+        self.toolbar_section(toolbar, "Export", [export, self.crop_exports], reserve=45)
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
-        self.cancel_action = self.action(toolbar, "Cancel", self.cancel)
-        self.cancel_action.setEnabled(False)
-        settings = QToolButton(objectName="settingsButton")
-        settings.setText("Settings")
+        settings = self.command_button(
+            "Settings",
+            "settings",
+            "Set up local detection models and choose the processing device.",
+            name="settingsButton",
+        )
+        self.settings_button = settings
         settings.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(settings)
         menu.addAction("Set up models...", self.setup_models)
@@ -139,21 +232,19 @@ class Window(QMainWindow):
             device_group.addAction(device_action)
         cpu_action.setChecked(True)
         settings.setMenu(menu)
-        toolbar.addWidget(settings)
+        self.toolbar_section(toolbar, "Settings", [settings])
 
-        self.crop_exports = QCheckBox("Crop to kept subjects")
-        self.crop_exports.setToolTip(
-            "Crop exported PNGs to the combined detection boxes of kept people or faces. "
-            "Brush edits do not expand the crop. The preview stays full size."
-        )
-        self.crop_exports.setChecked(self.settings.value("crop_exports", False, type=bool))
-        self.crop_exports.toggled.connect(
-            lambda checked: self.settings.setValue("crop_exports", checked)
-        )
-        toolbar.addWidget(self.crop_exports)
-        export = self.action(toolbar, "Export PNGs", self.export_selected, "Ctrl+E")
-        export.setToolTip("Export selected images as transparent PNGs (Ctrl+E)")
-        toolbar.widgetForAction(export).setObjectName("exportAction")
+    def update_toolbar_state(self):
+        busy = self.batch or self.jobs.busy or self.closing
+        self.folder_action.setEnabled(not busy)
+        self.run_current_action.setEnabled(not busy and self.gallery.currentItem() is not None)
+        self.run_all_action.setEnabled(not busy and bool(self.paths))
+        self.cancel_action.setEnabled(busy and not self.cancelling and not self.closing)
+        self.export_action.setEnabled(not busy and bool(self.selected_paths()))
+        self.crop_exports.setEnabled(not busy)
+        self.settings_button.setEnabled(not busy)
+        for button in self.selection_buttons.values():
+            button.setEnabled(not busy)
 
     def build_selection_toggle(self):
         toggle = QWidget(objectName="selectionToggle")
@@ -257,16 +348,18 @@ class Window(QMainWindow):
         layout.addLayout(header)
 
         controls = QHBoxLayout()
-        for text, function, tip in (
-            ("Previous", lambda: self.navigate(-1), "Previous photo (Left arrow)"),
-            ("Next", lambda: self.navigate(1), "Next photo (Right arrow)"),
-            ("Fit", self.canvas.fit, "Fit photo to preview"),
-            ("Fullscreen", self.fullscreen, "Toggle fullscreen (F11)"),
+        for text, icon, function, tip in (
+            ("Previous", "previous", lambda: self.navigate(-1), "Previous photo (Left arrow)"),
+            ("Next", "next", lambda: self.navigate(1), "Next photo (Right arrow)"),
+            ("Fit", "fit", self.canvas.fit, "Fit the entire photo to the preview and reset zoom."),
+            (
+                "Fullscreen",
+                "fullscreen",
+                self.fullscreen,
+                "Enter or leave fullscreen (F11). Press Escape to return to the window.",
+            ),
         ):
-            button = QPushButton(text)
-            button.clicked.connect(function)
-            button.setToolTip(tip)
-            controls.addWidget(button)
+            controls.addWidget(self.command_button(text, icon, tip, callback=function))
         controls.addStretch()
         self.original = QCheckBox("Original")
         self.original.toggled.connect(self.show_original)
@@ -320,10 +413,22 @@ class Window(QMainWindow):
         self.brush.valueChanged.connect(lambda value: setattr(self.canvas, "radius", value))
         edit_controls.addWidget(self.brush)
         edit_controls.addStretch()
-        for text, function in (("Undo brush", self.undo), ("Reset brushes", self.reset_brushes)):
-            button = QPushButton(text)
-            button.clicked.connect(function)
-            edit_controls.addWidget(button)
+        for text, icon, function, tip in (
+            (
+                "Undo brush",
+                "undo",
+                self.undo,
+                "Undo the last brush correction in the current selection mode (Ctrl+Z).",
+            ),
+            (
+                "Reset brushes",
+                "reset",
+                self.reset_brushes,
+                "Clear all brush corrections in the current selection mode. "
+                "Kept and excluded subjects are unchanged. Undo brush can restore the corrections.",
+            ),
+        ):
+            edit_controls.addWidget(self.command_button(text, icon, tip, callback=function))
         layout.addLayout(edit_controls)
         layout.addWidget(self.info)
         layout.addWidget(self.subjects)
@@ -367,7 +472,7 @@ class Window(QMainWindow):
             self.open_folder(folder)
 
     def open_folder(self, folder):
-        if self.batch:
+        if self.batch or self.jobs.busy:
             return
         if not self.persist(wait=True):
             return
@@ -407,6 +512,7 @@ class Window(QMainWindow):
             self.show_empty_preview(
                 "No photos found", "Choose another folder to get started.", allow_open=True
             )
+        self.update_toolbar_state()
 
     def load_visible_thumbnail(self):
         if self.loader.busy or self.closing:
@@ -446,6 +552,7 @@ class Window(QMainWindow):
             lambda progress, cancelled: self.load_document(path),
             urgent=True,
         )
+        self.update_toolbar_state()
 
     def load_document(self, path):
         document = Document.open(path)
@@ -602,7 +709,7 @@ class Window(QMainWindow):
         self.canvas.refresh()
 
     def setup_models(self):
-        if self.batch:
+        if self.batch or self.jobs.busy:
             return
         answer = QMessageBox.question(
             self,
@@ -616,10 +723,10 @@ class Window(QMainWindow):
             "An existing model folder can be supplied through UNFRAME_ME_MODELS.",
         )
         if answer == QMessageBox.StandardButton.Yes:
-            self.cancel_action.setEnabled(True)
             self.jobs.submit(
                 ("setup",), lambda progress, cancelled: provision_models(progress, cancelled)
             )
+            self.update_toolbar_state()
 
     def detect_current(self):
         item = self.gallery.currentItem()
@@ -636,8 +743,11 @@ class Window(QMainWindow):
         if not self.batch:
             self.start_batch(self.selected_paths(), None)
 
+    def detect_all(self):
+        self.start_batch(self.paths, None)
+
     def export_selected(self):
-        if self.batch or not self.selected_paths():
+        if self.batch or self.jobs.busy or not self.selected_paths():
             return
         destination = QFileDialog.getExistingDirectory(
             self, "Choose PNG output folder", self.settings.value("output_folder", "", type=str)
@@ -647,7 +757,7 @@ class Window(QMainWindow):
             self.start_batch(self.selected_paths(), Path(destination))
 
     def start_batch(self, paths, destination):
-        if self.batch or not paths:
+        if self.batch or self.jobs.busy or not paths:
             return
         if not self.persist(wait=True):
             return
@@ -659,7 +769,6 @@ class Window(QMainWindow):
         self.batch_devices = set()
         self.set_edit_enabled(False)
         requested = "cuda" if self.cuda_action.isChecked() else "cpu"
-        self.cancel_action.setEnabled(True)
         mode = self.selection_mode
         crop = self.crop_exports.isChecked()
         for path in paths:
@@ -733,14 +842,13 @@ class Window(QMainWindow):
         self.canvas.setEnabled(enabled)
         self.subjects.setEnabled(enabled)
         self.mode.setEnabled(enabled)
-        self.crop_exports.setEnabled(enabled)
-        for button in self.selection_buttons.values():
-            button.setEnabled(enabled)
-        self.folder_action.setEnabled(enabled)
+        self.update_toolbar_state()
 
     def cancel(self):
         if self.jobs.busy:
+            self.cancelling = True
             self.jobs.cancel(lambda token: token[0] in ("process", "setup"))
+            self.update_toolbar_state()
             self.statusBar().showMessage("Cancelling - the current processing step may finish.")
 
     def completed(self, token, result, error):
@@ -803,7 +911,7 @@ class Window(QMainWindow):
                     self.current_changed(item)
 
     def idle(self):
-        self.cancel_action.setEnabled(False)
+        self.cancelling = False
         if self.closing:
             self.close()
             return
@@ -822,6 +930,7 @@ class Window(QMainWindow):
             if self.batch_errors or self.batch_review:
                 details = "\n".join(self.batch_review + self.batch_errors)
                 QMessageBox.information(self, "Batch results", f"{message}\n\n{details}")
+        self.update_toolbar_state()
 
     def loader_idle(self):
         if self.closing and not self.jobs.busy:

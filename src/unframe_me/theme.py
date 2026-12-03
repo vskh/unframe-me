@@ -23,9 +23,19 @@ QToolButton, QPushButton, QComboBox {
     background: palette(button); border: 1px solid #404957; border-radius: 7px;
     padding: 6px 9px; min-height: 16px;
 }
-QToolButton#settingsButton { padding-right: 17px; }
+QToolButton[commandIcon="true"], QWidget#toolbarSection QToolButton {
+    padding: 7px; min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px;
+}
+QWidget#toolbarSection QToolButton::menu-indicator { image: none; }
+QLabel#toolbarSectionTitle {
+    color: #b5c2d3; font-size: 10px; font-weight: bold;
+}
 QToolButton:hover, QPushButton:hover, QComboBox:hover { background: #313a47; }
 QToolButton:pressed, QPushButton:pressed, QComboBox:on { background: #394554; }
+QToolButton:checked {
+    background: #2c504b; color: #e2fff3; border-color: #5fb898;
+}
+QToolButton:checked:hover { background: #36645c; }
 QToolButton#exportAction, QPushButton#openPhotosButton {
     background: #a0ebca; color: #10251c; border-color: #a0ebca;
     font-weight: bold; padding: 6px 14px;
