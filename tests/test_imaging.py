@@ -228,6 +228,60 @@ def test_export_uses_original_resolution(tmp_path):
     assert read_image(output).size == (1600, 800)
 
 
+@pytest.mark.parametrize("mode", [PERSON_MODE, FACE_MODE])
+@pytest.mark.parametrize("selected", [[True, False], [True, True]])
+def test_crop_exports_use_combined_kept_detection_boxes(document, tmp_path, mode, selected):
+    document.boxes = np.array([[5.2, 4.8, 24.1, 30.2], [36.5, 10.1, 55.8, 35.6]])
+    document.faces = np.zeros((2, 15), np.float32)
+    document.faces[:, :4] = ((8.2, 6.8, 10, 12), (40.5, 12.1, 9, 10))
+    document.face_masks = document.masks.copy()
+    document.selected = selected.copy()
+    document.face_selected = selected.copy()
+    document.mode = mode
+    before = document.path.read_bytes()
+    full = read_image(export_png(document, tmp_path / "full"))
+    cropped = read_image(export_png(document, tmp_path / "cropped", crop=True))
+    if mode == PERSON_MODE:
+        bounds = (5, 4, 56, 36) if selected[1] else (5, 4, 25, 31)
+    else:
+        bounds = (8, 6, 50, 23) if selected[1] else (8, 6, 19, 19)
+    np.testing.assert_array_equal(np.array(cropped), np.array(full.crop(bounds)))
+    assert document.path.read_bytes() == before
+    assert document.rgba.shape == (40, 60, 4)
+
+
+def test_crop_scales_outwards_to_original_resolution_and_clamps(tmp_path):
+    source = tmp_path / "large.png"
+    Image.new("RGB", (1600, 1000), "red").save(source)
+    doc = Document.open(source)
+    assert doc.rgba.shape[:2] == (800, 1280)
+    doc.boxes = np.array([[-2.2, 10.2, 1270.1, 810.5]])
+    doc.masks = np.full((1, 800, 1280), 255, np.uint8)
+    doc.selected = [True]
+    output = read_image(export_png(doc, tmp_path / "out", crop=True))
+    assert output.size == (1588, 988)
+    assert output.getpixel((1587, 987)) == (255, 0, 0, 255)
+
+
+def test_crop_requires_a_kept_detection_box_even_with_restored_foreground(document, tmp_path):
+    document.selected = [False, False]
+    document.edits[20, 30] = 1
+    destination = tmp_path / "out"
+    with pytest.raises(ValueError, match="No kept detection boxes"):
+        export_png(document, destination, crop=True)
+    assert not destination.exists()
+    assert read_image(export_png(document, destination)).size == document.original_size
+
+
+@pytest.mark.parametrize("box", [[80, 50, 90, 60], [0, 0, np.nan, 40]])
+def test_crop_rejects_invalid_detection_bounds(document, tmp_path, box):
+    document.boxes = np.array([box, [35, 0, 60, 40]])
+    document.selected = [True, False]
+    with pytest.raises(ValueError, match="detect again"):
+        export_png(document, tmp_path / "out", crop=True)
+    assert not (tmp_path / "out").exists()
+
+
 def test_legacy_bg_remover_data_is_migrated(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     (tmp_path / "bg-remover" / "models").mkdir(parents=True)

@@ -141,6 +141,16 @@ class Window(QMainWindow):
         settings.setMenu(menu)
         toolbar.addWidget(settings)
 
+        self.crop_exports = QCheckBox("Crop to kept subjects")
+        self.crop_exports.setToolTip(
+            "Crop exported PNGs to the combined detection boxes of kept people or faces. "
+            "Brush edits do not expand the crop. The preview stays full size."
+        )
+        self.crop_exports.setChecked(self.settings.value("crop_exports", False, type=bool))
+        self.crop_exports.toggled.connect(
+            lambda checked: self.settings.setValue("crop_exports", checked)
+        )
+        toolbar.addWidget(self.crop_exports)
         export = self.action(toolbar, "Export PNGs", self.export_selected, "Ctrl+E")
         export.setToolTip("Export selected images as transparent PNGs (Ctrl+E)")
         toolbar.widgetForAction(export).setObjectName("exportAction")
@@ -651,6 +661,7 @@ class Window(QMainWindow):
         requested = "cuda" if self.cuda_action.isChecked() else "cpu"
         self.cancel_action.setEnabled(True)
         mode = self.selection_mode
+        crop = self.crop_exports.isChecked()
         for path in paths:
             try:
                 signature = source_signature(path)
@@ -702,8 +713,13 @@ class Window(QMainWindow):
                 if destination:
                     if not document.alpha().any():
                         review = "Needs review: no selected foreground; export skipped"
+                    elif crop and not any(document.subject_selected()):
+                        review = (
+                            "Needs review: no kept detection boxes; disable cropping "
+                            "or select a detected subject; export skipped"
+                        )
                     else:
-                        output = export_png(document, destination)
+                        output = export_png(document, destination, crop=crop)
                 elif not len(document.subject_masks()):
                     subjects = "faces" if mode == FACE_MODE else "people"
                     review = f"Needs review: no detected {subjects}"
@@ -717,6 +733,7 @@ class Window(QMainWindow):
         self.canvas.setEnabled(enabled)
         self.subjects.setEnabled(enabled)
         self.mode.setEnabled(enabled)
+        self.crop_exports.setEnabled(enabled)
         for button in self.selection_buttons.values():
             button.setEnabled(enabled)
         self.folder_action.setEnabled(enabled)

@@ -150,6 +150,31 @@ class Document:
     def subject_boxes(self):
         return face_boxes(self.faces) if self.face_mode else self.boxes
 
+    def crop_box(self, size):
+        boxes = np.asarray(
+            [
+                box
+                for box, keep in zip(self.subject_boxes(), self.subject_selected(), strict=True)
+                if keep
+            ],
+            dtype=np.float64,
+        )
+        if not boxes.size:
+            raise ValueError(
+                "No kept detection boxes; disable cropping or select a detected subject"
+            )
+        if not np.isfinite(boxes).all():
+            raise ValueError("Invalid detection boxes; detect again before cropping")
+        height, width = self.rgba.shape[:2]
+        scale = np.array([size[0] / width, size[1] / height])
+        lower = np.floor(boxes[:, :2].min(axis=0) * scale)
+        upper = np.ceil(boxes[:, 2:].max(axis=0) * scale)
+        lower = np.clip(lower, 0, size).astype(int)
+        upper = np.clip(upper, 0, size).astype(int)
+        if (upper <= lower).any():
+            raise ValueError("Detection boxes are outside the image; detect again before cropping")
+        return (*lower, *upper)
+
     def current_edits(self):
         return self.face_edits if self.face_mode else self.edits
 
@@ -257,7 +282,7 @@ class Document:
         self.end_stroke()
 
 
-def export_png(document, destination):
+def export_png(document, destination, *, crop=False):
     destination = Path(destination)
     if source_signature(document.path) != document.signature or (
         digest(document.path) != document.fingerprint
@@ -276,6 +301,9 @@ def export_png(document, destination):
     rgba = np.array(image)
     rgba[:, :, 3] = (rgba[:, :, 3].astype(np.uint16) * np.array(mask) // 255).astype(np.uint8)
     rgba[rgba[:, :, 3] == 0, :3] = 0
+    image = Image.fromarray(rgba)
+    if crop:
+        image = image.crop(document.crop_box(image.size))
     kind = "_face" if document.face_mode else ""
     base = f"{document.path.stem}_{document.path.suffix[1:].lower()}{kind}_cutout"
     target = destination / f"{base}.png"
@@ -284,7 +312,7 @@ def export_png(document, destination):
         destination.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=destination, suffix=".png", delete=False) as stream:
             temporary = Path(stream.name)
-        Image.fromarray(rgba).save(temporary, format="PNG")
+        image.save(temporary, format="PNG")
         if source_signature(document.path) != document.signature:
             raise ValueError("Source changed while preparing export")
         counter = 1

@@ -145,7 +145,9 @@ and `face_parsing_resnet18.onnx`.
      **Reset brushes** as needed.
 6. **Export PNGs** (Ctrl+E) and choose an output folder. Selected photos are
    exported, or the current photo if none are selected. Photos that haven't
-   been detected yet are detected first.
+   been detected yet are detected first. Optionally tick **Crop to kept subjects**
+   in the toolbar to crop each PNG to the combined detection boxes of the kept
+   people or faces.
 
 ### Reading the preview
 
@@ -182,6 +184,13 @@ Cutouts are named `<photo>_<ext>_cutout.png`, or `<photo>_<ext>_face_cutout.png`
 in Face only mode. If a name is taken, a number is added instead of
 overwriting. Exports use the original full resolution and orientation.
 Photos where nothing is selected are skipped and listed for review.
+
+**Crop to kept subjects** is off by default and remembered between sessions.
+It keeps one combined crop per photo, using the current Whole person or Face only
+selection and full-resolution coordinates. The preview remains uncropped.
+Brush edits do not change the crop bounds, so restored areas outside the boxes
+are clipped. If only brush-restored foreground remains and no detected subject
+is kept, disable cropping to export it; otherwise the photo is skipped for review.
 
 ---
 

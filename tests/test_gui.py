@@ -156,7 +156,8 @@ def test_reported_batch_save_failure_does_not_block_close(qtbot, tmp_path, monke
     assert window.close()
 
 
-def test_batch_detection_selection_and_export(qtbot, tmp_path, monkeypatch):
+@pytest.mark.parametrize("crop", [False, True])
+def test_batch_detection_selection_and_export(qtbot, tmp_path, monkeypatch, crop):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     source = tmp_path / "photo.png"
     Image.new("RGB", (80, 60), "red").save(source)
@@ -184,16 +185,26 @@ def test_batch_detection_selection_and_export(qtbot, tmp_path, monkeypatch):
     assert calls == ["cpu", "cpu"]
     assert window.document.selected == [True, False]
     output = tmp_path / "output"
+    window.crop_exports.setChecked(crop)
     window.start_batch([source], output)
     qtbot.waitUntil(lambda: not window.batch)
     result = np.array(Image.open(next(output.glob("*.png"))))
     assert result[20, 10, 3] == 255
-    assert result[20, 60, 3] == 0
+    if crop:
+        assert result.shape == (60, 30, 4)
+    else:
+        assert result.shape == (60, 80, 4)
+        assert result[20, 60, 3] == 0
     assert calls == ["cpu", "cpu"]
     window.close()
+    reopened = Window()
+    qtbot.addWidget(reopened)
+    assert reopened.crop_exports.isChecked() == crop
+    reopened.close()
 
 
-def test_face_only_toggle_switches_subjects_and_export(qtbot, tmp_path, monkeypatch):
+@pytest.mark.parametrize("crop", [False, True])
+def test_face_only_toggle_switches_subjects_and_export(qtbot, tmp_path, monkeypatch, crop):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     source = tmp_path / "photo.png"
     Image.new("RGB", (80, 60), "red").save(source)
@@ -226,12 +237,16 @@ def test_face_only_toggle_switches_subjects_and_export(qtbot, tmp_path, monkeypa
     assert window.document.face_selected == [True, False]
     assert window.document.selected == [True]
     output = tmp_path / "output"
+    window.crop_exports.setChecked(crop)
     window.start_batch([source], output)
     qtbot.waitUntil(lambda: not window.batch)
     exported = next(output.glob("*.png"))
     assert exported.name == "photo_png_face_cutout.png"
     alpha = np.array(Image.open(exported))[:, :, 3]
-    assert alpha[10, 10] == 255 and alpha[40, 10] == 0 and alpha[10, 60] == 0
+    if crop:
+        assert alpha.shape == (15, 15) and (alpha == 255).all()
+    else:
+        assert alpha[10, 10] == 255 and alpha[40, 10] == 0 and alpha[10, 60] == 0
     window.close()
     reopened = Window()
     qtbot.addWidget(reopened)
@@ -295,6 +310,12 @@ def test_no_person_review_and_manual_export(qtbot, tmp_path, monkeypatch):
     window.document.brush((30, 20), (30, 20), 8, True)
     window.document.end_stroke()
     window.edited()
+    window.crop_exports.setChecked(True)
+    window.start_batch([source], output)
+    qtbot.waitUntil(lambda: not window.batch)
+    assert "no kept detection boxes" in window.batch_review[0]
+    assert not output.exists()
+    window.crop_exports.setChecked(False)
     window.start_batch([source], output)
     qtbot.waitUntil(lambda: not window.batch)
     assert len(list(output.glob("*.png"))) == 1
