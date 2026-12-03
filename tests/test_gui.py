@@ -84,6 +84,33 @@ def test_gallery_navigation_preserves_batch_selection(qtbot, tmp_path, monkeypat
     window.close()
 
 
+@pytest.mark.parametrize("selected_rows", [[1, 2], []])
+def test_run_selected_processes_only_selection_or_current(
+    qtbot, tmp_path, monkeypatch, selected_rows
+):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    for index in range(3):
+        Image.new("RGB", (80, 60), (40 + index, 0, 0)).save(tmp_path / f"{index}.png")
+    window = Window(tmp_path)
+    qtbot.addWidget(window)
+    window.timer.stop()
+    qtbot.waitUntil(lambda: window.document is not None and not window.loader.busy)
+    window.gallery.clearSelection()
+    for row in selected_rows:
+        window.gallery.item(row).setSelected(True)
+    calls = []
+
+    def detect(rgb, requested):
+        calls.append(int(rgb[0, 0, 0]))
+        return np.full((1, 60, 80), 255, np.uint8), [[0, 0, 80, 60]], [], [], "cpu"
+
+    monkeypatch.setattr(window.engine, "detect", detect)
+    window.run_selected_action.trigger()
+    qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
+    assert sorted(calls) == [40 + row for row in selected_rows or [0]]
+    window.close()
+
+
 def test_failed_save_blocks_navigation_and_close_until_recovered(qtbot, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     for name in ("a.png", "b.png"):
@@ -469,16 +496,18 @@ def test_styled_workspace_has_clear_empty_state_and_settings(qtbot):
     assert window.empty_open.isVisible()
     assert window.cuda_action.text() == "CUDA (if available)"
     assert not window.run_current_action.isEnabled()
-    assert not window.run_all_action.isEnabled()
+    assert not window.run_selected_action.isEnabled()
     assert not window.cancel_action.isEnabled()
     assert not window.export_action.isEnabled()
+    assert not window.pdf_action.isEnabled()
     buttons = [button for button in window.findChildren(QToolButton) if button.accessibleName()]
     assert {button.accessibleName() for button in buttons} == {
         "Open folder",
         "Run current",
-        "Run all",
+        "Run selected",
         "Cancel",
         "Export PNGs",
+        "Export PDF",
         "Settings",
         "Previous",
         "Next",
@@ -500,7 +529,7 @@ def test_styled_workspace_has_clear_empty_state_and_settings(qtbot):
     window.close()
 
 
-@pytest.mark.parametrize("operation", ["current", "all", "export", "setup"])
+@pytest.mark.parametrize("operation", ["current", "selected", "export", "setup"])
 @pytest.mark.parametrize("outcome", ["success", "failure", "cancel"])
 def test_toolbar_commands_follow_processing_lifecycle(
     qtbot, tmp_path, monkeypatch, operation, outcome
@@ -543,7 +572,7 @@ def test_toolbar_commands_follow_processing_lifecycle(
     )
     commands = {
         "current": window.run_current_action.trigger,
-        "all": window.run_all_action.trigger,
+        "selected": window.run_selected_action.trigger,
         "export": window.export_action.trigger,
         "setup": window.setup_models,
     }
@@ -552,34 +581,36 @@ def test_toolbar_commands_follow_processing_lifecycle(
         qtbot.waitUntil(started.is_set)
         assert window.cancel_action.isEnabled()
         assert not window.run_current_action.isEnabled()
-        assert not window.run_all_action.isEnabled()
+        assert not window.run_selected_action.isEnabled()
         assert not window.export_action.isEnabled()
+        assert not window.pdf_action.isEnabled()
         assert not window.folder_action.isEnabled()
         assert not window.crop_exports.isEnabled()
         assert not window.settings_button.isEnabled()
         assert not any(button.isEnabled() for button in window.selection_buttons.values())
         pending = len(window.jobs.pending)
-        window.detect_all()
+        window.detect_selected()
         window.start_batch(window.paths, tmp_path / "other")
         window.setup_models()
         assert len(window.jobs.pending) == pending
         if outcome == "cancel":
             window.cancel_action.trigger()
             assert not window.cancel_action.isEnabled()
-            assert not window.run_all_action.isEnabled()
+            assert not window.run_selected_action.isEnabled()
     finally:
         release.set()
     qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
     assert not window.cancel_action.isEnabled()
     assert window.run_current_action.isEnabled()
-    assert window.run_all_action.isEnabled()
+    assert window.run_selected_action.isEnabled()
     assert window.export_action.isEnabled()
+    assert window.pdf_action.isEnabled()
     assert window.folder_action.isEnabled()
     assert window.crop_exports.isEnabled()
     assert window.settings_button.isEnabled()
     assert all(button.isEnabled() for button in window.selection_buttons.values())
-    if operation == "all":
-        assert calls == ([40] if outcome == "cancel" else [40, 41, 42])
+    if operation == "selected":
+        assert calls == [42]
     elif operation == "current":
         assert calls == [40]
     elif operation == "export":

@@ -9,6 +9,8 @@ _SHAPES = {
     '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="m8 11 5 3-5 3Z"/>',
     "cancel": '<rect x="5" y="5" width="14" height="14" rx="2"/>',
     "export": '<path d="M14 3H5v18h14V8l-5-5v5h5M12 11v7m-3-3 3 3 3-3"/>',
+    "pdf": '<path d="M14 3H5v18h14V8l-5-5v5h5"/>'
+    '<rect x="8" y="12" width="8" height="6" rx="1"/><path d="m8 17 3-3 2 2 2-1 1 1"/>',
     "settings": '<path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h2m4 0h10"/>'
     '<circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/>'
     '<circle cx="8" cy="18" r="2"/>',

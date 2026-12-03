@@ -84,6 +84,12 @@ QListWidget#gallery, QListWidget#subjects, QComboBox QAbstractItemView {
     border: 1px solid #404957; border-radius: 6px;
 }
 QListWidget#gallery:focus, QListWidget#subjects:focus { border-color: #8ce2bf; }
+QLineEdit, QSpinBox {
+    color: palette(text); background: palette(base);
+    border: 1px solid #404957; border-radius: 6px; padding: 6px;
+}
+QLineEdit:focus, QSpinBox:focus { border-color: #8ce2bf; }
+QSpinBox:disabled { color: #9da9ba; background: palette(alternate-base); }
 QListWidget::item:selected {
     color: palette(highlighted-text); background: palette(highlight); border-radius: 4px;
 }

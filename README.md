@@ -50,6 +50,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 | 👥 **Choose who stays** | Every detected person or face can be kept or excluded with one click. |
 | 🖌️ **Brush corrections** | **Erase** stray background or **Restore** missed areas, with undo. |
 | 📁 **Batch processing** | Select many photos and detect or export them in one go. |
+| 📄 **PDF sheets** | Export originals or pack cropped cutouts onto printable pages, with optional automatic resizing. |
 | 💾 **Picks up where you left off** | Selections and brush edits are saved automatically and survive restarts. |
 | 🔒 **Private by design** | After a one-time model download, everything runs locally. No uploads, no telemetry. |
 | 🛡️ **Safe exports** | Originals are never touched; existing files are never overwritten. |
@@ -134,7 +135,8 @@ and `face_parsing_resnet18.onnx`.
 2. **Pick what to keep** with the **Whole person | Face only** toggle in the
    toolbar. The choice is remembered and used for export.
 3. **Detect.** In the **Process** toolbar section, use **Run current** (Ctrl+D)
-   for the photo you're viewing, or **Run all** for every photo in the folder.
+   for the photo you're viewing, or **Run selected** for photos selected with
+   Ctrl/Shift-click. If none are selected, it processes the current photo.
    Run buttons are disabled during processing; **Cancel** stops queued work.
 4. **Review the subjects.** All detected people are kept to start with. Click a
    person, their face box, or their checkbox in the list to exclude or include
@@ -192,6 +194,40 @@ selection and full-resolution coordinates. The preview remains uncropped.
 Brush edits do not change the crop bounds, so restored areas outside the boxes
 are clipped. If only brush-restored foreground remains and no detected subject
 is kept, disable cropping to export it; otherwise the photo is skipped for review.
+
+### Export to PDF
+
+Use the **Export PDF** icon in the **Export** toolbar section. The dialog lets
+you choose A3, A4, A5, Letter or Legal paper, portrait or landscape orientation,
+and an output PDF filename. It exports the selected photos, or the current photo
+if none are selected, using the current Whole person / Face only selection.
+PDF export never runs detection and is independent of the PNG crop checkbox.
+
+| Mode | Output |
+| --- | --- |
+| **Uncropped** | One photo per page, fitted to the paper without cropping. Unprocessed photos remain original; processed photos include their existing cutout and brush edits. |
+| **Cropped** | Only processed photos with kept subjects. Each photo is cropped to the combined kept detection boxes, then packed with other cutouts. |
+| **Custom cropped** | Like Cropped, with a maximum number of images per page. All eligible photos are exported across as many pages as needed; fewer may fit per page. |
+
+Cropped modes preserve **300-DPI print size** by default. Images too large for
+the paper are shrunk to fit; smaller images are not enlarged. Enable
+**Automatically resize to fill each page** to scale images together into a
+tighter layout. In Cropped mode this attempts all eligible images on one page;
+Custom cropped limits the number attempted on each page. Aspect ratios are
+preserved, and an image is never split across pages.
+
+Pages have 10 mm margins. In cropped modes, **Cutout padding** uses CSS shorthand:
+one value for all sides, two for vertical/horizontal, three for
+top/horizontal/bottom, or four for top/right/bottom/left (for example,
+`2mm 4mm` or `1mm 2mm 3mm 4mm`). Supported units are `mm`, `cm`, `in`, `pt` and
+`px` (96 DPI); use `0` for no padding. Each cutout occupies its bounding box plus
+padding, including at page edges. Padding replaces the fixed gap and stays fixed
+during automatic resizing. The default `1.5mm` per side gives 3 mm between cutouts.
+Uncropped mode ignores padding. Transparent areas
+are placed on white. Cropped modes skip unprocessed photos, empty cutouts, and
+brush-only selections with no kept detection boxes, and report them after export.
+Originals and existing output files are never overwritten. **Cancel** stops PDF
+export without leaving a partial PDF.
 
 ---
 

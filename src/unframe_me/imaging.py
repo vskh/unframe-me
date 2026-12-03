@@ -282,14 +282,13 @@ class Document:
         self.end_stroke()
 
 
-def export_png(document, destination, *, crop=False):
-    destination = Path(destination)
+def export_image(document, *, crop=False, original=False, allow_empty=False):
     if source_signature(document.path) != document.signature or (
         digest(document.path) != document.fingerprint
     ):
         raise ValueError("Source changed since it was opened; reload before exporting")
-    alpha = document.alpha()
-    if not alpha.any():
+    alpha = None if original else document.alpha()
+    if alpha is not None and not allow_empty and not alpha.any():
         raise ValueError("Empty mask; select people or restore foreground before exporting")
     image = read_image(document.path)
     if (
@@ -297,6 +296,8 @@ def export_png(document, destination, *, crop=False):
         or source_signature(document.path) != document.signature
     ):
         raise ValueError("Source changed while preparing export")
+    if original:
+        return image
     mask = Image.fromarray(alpha).resize(image.size, Image.Resampling.LANCZOS)
     rgba = np.array(image)
     rgba[:, :, 3] = (rgba[:, :, 3].astype(np.uint16) * np.array(mask) // 255).astype(np.uint8)
@@ -304,6 +305,12 @@ def export_png(document, destination, *, crop=False):
     image = Image.fromarray(rgba)
     if crop:
         image = image.crop(document.crop_box(image.size))
+    return image
+
+
+def export_png(document, destination, *, crop=False):
+    destination = Path(destination)
+    image = export_image(document, crop=crop)
     kind = "_face" if document.face_mode else ""
     base = f"{document.path.stem}_{document.path.suffix[1:].lower()}{kind}_cutout"
     target = destination / f"{base}.png"

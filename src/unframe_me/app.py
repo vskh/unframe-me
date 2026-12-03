@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -48,6 +49,8 @@ from .imaging import (
 from .inference import Engine, provision_models
 from .jobs import Queue
 from .paths import config_directory
+from .pdf_dialog import PdfExportDialog
+from .pdf_export import export_pdf
 from .storage import Store
 from .theme import WORKSPACE_STYLE, configure_theme_palette
 
@@ -84,6 +87,7 @@ class Window(QMainWindow):
         self.generation = 0
         self.navigation = 0
         self.batch = False
+        self.pdf_exporting = False
         self.batch_total = 0
         self.batch_done = 0
         self.batch_errors = []
@@ -170,13 +174,14 @@ class Window(QMainWindow):
             shortcut="Ctrl+D",
         )
         self.run_current_action = current.defaultAction()
-        run_all = self.command_button(
-            "Run all",
+        run_selected = self.command_button(
+            "Run selected",
             "all",
-            "Detect people and faces in every photo in the open folder, not just selected photos.",
-            callback=self.detect_all,
+            "Detect people and faces in selected photos, "
+            "or the current photo if none are selected.",
+            callback=self.detect_selected,
         )
-        self.run_all_action = run_all.defaultAction()
+        self.run_selected_action = run_selected.defaultAction()
         cancel = self.command_button(
             "Cancel",
             "cancel",
@@ -185,7 +190,7 @@ class Window(QMainWindow):
             callback=self.cancel,
         )
         self.cancel_action = cancel.defaultAction()
-        self.toolbar_section(toolbar, "Process", [current, run_all, cancel])
+        self.toolbar_section(toolbar, "Process", [current, run_selected, cancel])
         toolbar.addSeparator()
         export = self.command_button(
             "Export PNGs",
@@ -208,7 +213,16 @@ class Window(QMainWindow):
         self.crop_exports.toggled.connect(
             lambda checked: self.settings.setValue("crop_exports", checked)
         )
-        self.toolbar_section(toolbar, "Export", [export, self.crop_exports], reserve=45)
+        pdf = self.command_button(
+            "Export PDF",
+            "pdf",
+            "Export selected photos to a PDF. Choose paper size, image packing, "
+            "and output file in the PDF export dialog. Detection is not run.",
+            callback=self.export_pdf_selected,
+            name="pdfExportAction",
+        )
+        self.pdf_action = pdf.defaultAction()
+        self.toolbar_section(toolbar, "Export", [export, self.crop_exports, pdf])
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -238,9 +252,10 @@ class Window(QMainWindow):
         busy = self.batch or self.jobs.busy or self.closing
         self.folder_action.setEnabled(not busy)
         self.run_current_action.setEnabled(not busy and self.gallery.currentItem() is not None)
-        self.run_all_action.setEnabled(not busy and bool(self.paths))
+        self.run_selected_action.setEnabled(not busy and bool(self.selected_paths()))
         self.cancel_action.setEnabled(busy and not self.cancelling and not self.closing)
         self.export_action.setEnabled(not busy and bool(self.selected_paths()))
+        self.pdf_action.setEnabled(not busy and bool(self.selected_paths()))
         self.crop_exports.setEnabled(not busy)
         self.settings_button.setEnabled(not busy)
         for button in self.selection_buttons.values():
@@ -743,9 +758,6 @@ class Window(QMainWindow):
         if not self.batch:
             self.start_batch(self.selected_paths(), None)
 
-    def detect_all(self):
-        self.start_batch(self.paths, None)
-
     def export_selected(self):
         if self.batch or self.jobs.busy or not self.selected_paths():
             return
@@ -755,6 +767,36 @@ class Window(QMainWindow):
         if destination:
             self.settings.setValue("output_folder", destination)
             self.start_batch(self.selected_paths(), Path(destination))
+
+    def export_pdf_selected(self):
+        if self.batch or self.jobs.busy or not self.selected_paths():
+            return
+        if not self.persist(wait=True):
+            return
+        default = str((self.folder or Path.home()) / "cutouts.pdf")
+        dialog = PdfExportDialog(self, self.settings.value("pdf_file", default, type=str))
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        paths = self.selected_paths()
+        destination = Path(dialog.destination.text())
+        options = dialog.options()
+        mode = self.selection_mode
+        self.settings.setValue("pdf_file", str(destination))
+        self.batch = True
+        self.pdf_exporting = True
+        self.set_edit_enabled(False)
+        self.jobs.submit(
+            ("pdf", self.generation),
+            lambda progress, cancelled: export_pdf(
+                paths,
+                destination,
+                options,
+                self.load_document,
+                mode=mode,
+                progress=progress,
+                cancelled=cancelled,
+            ),
+        )
 
     def start_batch(self, paths, destination):
         if self.batch or self.jobs.busy or not paths:
@@ -847,7 +889,7 @@ class Window(QMainWindow):
     def cancel(self):
         if self.jobs.busy:
             self.cancelling = True
-            self.jobs.cancel(lambda token: token[0] in ("process", "setup"))
+            self.jobs.cancel(lambda token: token[0] in ("process", "setup", "pdf"))
             self.update_toolbar_state()
             self.statusBar().showMessage("Cancelling - the current processing step may finish.")
 
@@ -865,7 +907,26 @@ class Window(QMainWindow):
             return
         if token[1] != self.generation:
             return
-        if kind == "thumb":
+        if kind == "pdf":
+            if self.closing:
+                return
+            if error == "Cancelled":
+                self.statusBar().showMessage("PDF export cancelled; no file was saved.")
+            elif error:
+                self.statusBar().showMessage("PDF export failed; no file was saved.")
+                self.error(error)
+            else:
+                message = (
+                    f"PDF saved: {result.path} "
+                    f"({result.images} images on {result.pages} pages, "
+                    f"{len(result.skipped)} skipped)."
+                )
+                self.statusBar().showMessage(message)
+                if result.skipped:
+                    QMessageBox.information(
+                        self, "PDF export", message + "\n\n" + "\n".join(result.skipped)
+                    )
+        elif kind == "thumb":
             if error:
                 self.thumbnails.failed_to_load(token[2], error)
             else:
@@ -915,6 +976,10 @@ class Window(QMainWindow):
         if self.closing:
             self.close()
             return
+        if self.pdf_exporting:
+            self.pdf_exporting = False
+            self.batch = False
+            self.set_edit_enabled(True)
         if self.batch:
             self.batch = False
             self.set_edit_enabled(True)
