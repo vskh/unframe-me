@@ -780,6 +780,7 @@ class Window(QMainWindow):
         paths = self.selected_paths()
         destination = Path(dialog.destination.text())
         options = dialog.options()
+        overwrite = dialog.overwrite
         mode = self.selection_mode
         self.settings.setValue("pdf_file", str(destination))
         self.batch = True
@@ -793,6 +794,7 @@ class Window(QMainWindow):
                 options,
                 self.load_document,
                 mode=mode,
+                overwrite=overwrite,
                 progress=progress,
                 cancelled=cancelled,
             ),

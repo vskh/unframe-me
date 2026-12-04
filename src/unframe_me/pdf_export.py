@@ -63,6 +63,7 @@ class PdfOptions:
     auto_resize: bool = False
     max_per_page: int = 6
     padding: str = DEFAULT_PADDING
+    fit_stretch: bool = False
 
     def __post_init__(self):
         if self.paper not in PAPER_SIZES or self.mode not in MODES or self.max_per_page < 1:
@@ -193,8 +194,11 @@ def layout_pages(image_sizes, bounds, options, cancelled=lambda: False):
     if content_width <= 0 or content_height <= 0:
         raise ValueError("Padding leaves no room for cutouts on the chosen paper")
     sizes = [(w * POINTS_PER_PIXEL, h * POINTS_PER_PIXEL) for w, h in image_sizes]
-    limit = options.max_per_page if options.mode == "custom" else None
-    if options.auto_resize:
+    if options.fit_stretch:
+        # Equalize printed area before fitting, regardless of the source pixel count.
+        sizes = [(math.sqrt(w / h), math.sqrt(h / w)) for w, h in image_sizes]
+    limit = options.max_per_page if options.mode == "custom" or options.fit_stretch else None
+    if options.auto_resize or options.fit_stretch:
         pages = []
         group_size = limit or len(sizes)
         for start in range(0, len(sizes), group_size):
@@ -244,12 +248,13 @@ def export_pdf(
     load_document=Document.open,
     *,
     mode=PERSON_MODE,
+    overwrite=False,
     progress=lambda message: None,
     cancelled=lambda: False,
 ):
     destination = Path(destination)
-    if destination.exists():
-        raise FileExistsError("Choose a new PDF filename; existing files are never overwritten")
+    if destination.exists() and not overwrite:
+        raise FileExistsError("Confirm replacement before overwriting an existing PDF")
     sources, skipped = [], []
     cropped = options.mode != "uncropped"
     for index, path in enumerate(paths):
@@ -304,7 +309,10 @@ def export_pdf(
             if source_signature(source.path) != source.signature:
                 raise ValueError(f"{source.path.name}: source changed while preparing PDF")
         _check_cancelled(cancelled)
-        publish_no_replace(temporary, destination)
+        if overwrite:
+            temporary.replace(destination)
+        else:
+            publish_no_replace(temporary, destination)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

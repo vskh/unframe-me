@@ -22,6 +22,7 @@ from .pdf_export import DEFAULT_PADDING, MODES, PAPER_SIZES, PdfOptions
 class PdfExportDialog(QDialog):
     def __init__(self, parent=None, destination="cutouts.pdf"):
         super().__init__(parent)
+        self.overwrite = False
         self.setWindowTitle("Export to PDF")
         self.setMinimumWidth(530)
         layout = QVBoxLayout(self)
@@ -62,6 +63,14 @@ class PdfExportDialog(QDialog):
             "On: resize cropped images together for a tight layout, preserving aspect ratios."
         )
         form.addRow(self.auto_resize)
+        self.fit_stretch = QCheckBox("Fit and enlarge to similar sizes")
+        self.fit_stretch.setToolTip(
+            "Resize each crop independently to a similar printed area, then fit them "
+            "together to maximize page use, up to Maximum images per page. "
+            "Small crops are enlarged with smooth interpolation; large crops shrink to fit. "
+            "Aspect ratios and padding are preserved. Enlargement cannot restore missing detail."
+        )
+        form.addRow(self.fit_stretch)
         self.padding = QLineEdit(DEFAULT_PADDING)
         self.padding.setAccessibleName("Cutout padding")
         self.padding.setToolTip(
@@ -81,7 +90,9 @@ class PdfExportDialog(QDialog):
         output = QHBoxLayout()
         self.destination = QLineEdit(str(destination))
         self.destination.setAccessibleName("PDF output file")
-        self.destination.setToolTip("Save as a new PDF file. Existing files are never overwritten.")
+        self.destination.setToolTip(
+            "Save a PDF file. Replacing an existing file needs confirmation."
+        )
         output.addWidget(self.destination, 1)
         browse = QPushButton("Browse...")
         browse.clicked.connect(self.browse)
@@ -96,19 +107,29 @@ class PdfExportDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
         self.mode.currentIndexChanged.connect(self.update_mode)
+        self.fit_stretch.toggled.connect(self.update_mode)
         self.update_mode()
 
     def update_mode(self):
         mode = self.mode.currentData()
-        self.max_images.setEnabled(mode == "custom")
-        self.auto_resize.setEnabled(mode != "uncropped")
+        self.fit_stretch.setEnabled(mode != "uncropped")
+        fit_stretch = self.fit_stretch.isEnabled() and self.fit_stretch.isChecked()
+        self.max_images.setEnabled(mode == "custom" or fit_stretch)
+        self.auto_resize.setEnabled(mode != "uncropped" and not fit_stretch)
         self.padding.setEnabled(mode != "uncropped")
-        self.sizing_hint.setText(
-            "One image per page, fitted to the paper without cropping. 10 mm margins."
-            if mode == "uncropped"
-            else "Default: 300 DPI, 10 mm page margins and 1.5 mm padding per side. "
-            "Images are never split across pages."
-        )
+        if mode == "uncropped":
+            hint = "One image per page, fitted to the paper without cropping. 10 mm margins."
+        elif fit_stretch:
+            hint = (
+                "Crops are independently sized to similar printed areas, up to the per-page "
+                "limit. Small crops may look softer when enlarged. Margins and padding stay fixed."
+            )
+        else:
+            hint = (
+                "Default: 300 DPI, 10 mm page margins and 1.5 mm padding per side. "
+                "Images are never split across pages."
+            )
+        self.sizing_hint.setText(hint)
         self.description.setText(
             {
                 "uncropped": "Include original photos and existing cutouts, one per page. "
@@ -132,6 +153,7 @@ class PdfExportDialog(QDialog):
             self.destination.setText(path)
 
     def accept(self):
+        self.overwrite = False
         try:
             self.options()
         except ValueError as error:
@@ -148,12 +170,16 @@ class PdfExportDialog(QDialog):
         if path.suffix.lower() != ".pdf":
             path = path.with_suffix(".pdf")
         if path.exists():
-            QMessageBox.warning(
+            answer = QMessageBox.question(
                 self,
-                "Export to PDF",
-                "Choose a new PDF filename; existing files are never overwritten.",
+                "Replace PDF?",
+                f"{path.name} already exists. Replace it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
             )
-            return
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self.overwrite = True
         self.destination.setText(str(path))
         super().accept()
 
@@ -165,4 +191,5 @@ class PdfExportDialog(QDialog):
             auto_resize=self.auto_resize.isEnabled() and self.auto_resize.isChecked(),
             max_per_page=self.max_images.value(),
             padding=self.padding.text() if self.padding.isEnabled() else DEFAULT_PADDING,
+            fit_stretch=self.fit_stretch.isEnabled() and self.fit_stretch.isChecked(),
         )

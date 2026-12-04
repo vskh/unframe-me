@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QCheckBox, QMessageBox, QToolButton
 from unframe_me.app import Window
 from unframe_me.imaging import Document
 from unframe_me.jobs import Queue
+from unframe_me.pdf_dialog import PdfExportDialog
 from unframe_me.theme import configure_theme_palette
 
 
@@ -108,6 +109,32 @@ def test_run_selected_processes_only_selection_or_current(
     window.run_selected_action.trigger()
     qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
     assert sorted(calls) == [40 + row for row in selected_rows or [0]]
+    window.close()
+
+
+def test_pdf_export_action_replaces_existing_file_after_confirmation(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    Image.new("RGB", (80, 60), "red").save(tmp_path / "photo.png")
+    target = tmp_path / "existing.pdf"
+    target.write_bytes(b"existing")
+    window = Window(tmp_path)
+    qtbot.addWidget(window)
+    window.timer.stop()
+    qtbot.waitUntil(lambda: window.document is not None and not window.loader.busy)
+    errors = []
+    monkeypatch.setattr(window, "error", errors.append)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+
+    def accept_dialog(dialog):
+        dialog.destination.setText(str(target))
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(PdfExportDialog, "exec", accept_dialog)
+    window.pdf_action.trigger()
+    qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
+    assert not errors
+    assert target.read_bytes().startswith(b"%PDF-")
     window.close()
 
 

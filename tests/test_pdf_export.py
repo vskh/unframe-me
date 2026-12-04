@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtCore import QSize
-from PySide6.QtGui import QPageSize
+from PySide6.QtGui import QPageLayout, QPageSize
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
@@ -173,6 +173,74 @@ def test_mixed_aspect_ratios_stay_inside_pages_without_overlap(auto_resize):
     assert_complete_layout(pages, sizes, (538, 785), limit=7)
 
 
+@pytest.mark.parametrize("mode", ["cropped", "custom"])
+@pytest.mark.parametrize("padding", ["0", "2mm 4mm", "1pt 20pt 30pt 4pt"])
+def test_fit_stretch_shrinks_large_crop_and_enlarges_small_crop_equally(mode, padding):
+    sizes = [(6000, 3000), (40, 20)]
+    options = PdfOptions(mode=mode, max_per_page=2, padding=padding, fit_stretch=True)
+    pages = layout_pages(sizes, (500, 700), options)
+    assert len(pages) == 1
+    assert_complete_layout(pages, sizes, (500, 700), limit=2, padding=padding)
+    first, second = sorted(pages[0], key=lambda item: item.index)
+    assert first.width == pytest.approx(second.width)
+    assert first.height == pytest.approx(second.height)
+    assert first.width < sizes[0][0] * POINTS_PER_PIXEL
+    assert second.width > sizes[1][0] * POINTS_PER_PIXEL
+    _, right, _, left = parse_padding(padding)
+    assert first.width == pytest.approx(500 - left - right, abs=1e-4)
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3])
+def test_fit_stretch_balances_mixed_crops_and_resizes_each_page_independently(limit):
+    sizes = [(6000, 3000), (40, 60), (100, 100), (20, 10), (2000, 4000)]
+    options = PdfOptions(
+        mode="custom", max_per_page=limit, padding="2pt 4pt 6pt 8pt", fit_stretch=True
+    )
+    pages = layout_pages(sizes, (500, 700), options)
+    assert len(pages) == (len(sizes) + limit - 1) // limit
+    assert_complete_layout(pages, sizes, (500, 700), limit, options.padding)
+    for page in pages:
+        areas = [item.width * item.height for item in page]
+        assert all(area == pytest.approx(areas[0]) for area in areas)
+    last_sizes = [sizes[item.index] for item in pages[-1]]
+    last_alone = layout_pages(last_sizes, (500, 700), options)[0]
+    for item, alone in zip(pages[-1], last_alone, strict=True):
+        assert item.width == pytest.approx(alone.width)
+        assert item.height == pytest.approx(alone.height)
+
+
+def test_fit_stretch_pdf_renders_large_and_tiny_crops_at_comparable_sizes(qapp, tmp_path):
+    large = make_document(
+        tmp_path, "large.png", size=(2400, 1200), color="green", box=(0, 0, 2400, 1200)
+    )
+    tiny = make_document(tmp_path, "tiny.png", size=(20, 10), color="blue", box=(0, 0, 20, 10))
+    docs = {doc.path: doc for doc in (large, tiny)}
+    options = PdfOptions(mode="custom", max_per_page=2, fit_stretch=True)
+    result = export_pdf(
+        list(docs), tmp_path / "balanced.pdf", options, lambda path: copy.deepcopy(docs[path])
+    )
+    assert result.images == 2 and result.pages == 1 and not result.skipped
+    pdf = QPdfDocument()
+    assert pdf.load(str(result.path)) == QPdfDocument.Error.None_
+    page_size = pdf.pagePointSize(0)
+    rendered = pdf.render(0, QSize(round(page_size.width()), round(page_size.height())))
+    bounds = options.page_layout().paintRect(QPageLayout.Unit.Point)
+    placements = layout_pages(
+        [doc.original_size for doc in docs.values()], (bounds.width(), bounds.height()), options
+    )[0]
+    for item in placements:
+        color = ("#008000", "#0000ff")[item.index]
+        for fraction in (0.1, 0.5, 0.9):
+            assert (
+                rendered.pixelColor(
+                    round(MARGIN + item.x + fraction * item.width),
+                    round(MARGIN + item.y + item.height / 2),
+                ).name()
+                == color
+            )
+    pdf.close()
+
+
 @pytest.mark.parametrize("paper,landscape", [("A4", False), ("Letter", True)])
 def test_uncropped_pdf_includes_originals_and_full_size_processed_results(
     qapp, tmp_path, paper, landscape
@@ -288,7 +356,8 @@ def test_pdf_renders_cutout_inside_asymmetric_padding(qapp, tmp_path):
 
 
 @pytest.mark.parametrize("phase", ["Preparing PDF", "Arranging PDF", "Writing PDF"])
-def test_cancelled_pdf_never_publishes_or_leaves_temporary_files(qapp, tmp_path, phase):
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_cancelled_pdf_never_publishes_or_leaves_temporary_files(qapp, tmp_path, phase, overwrite):
     doc = make_document(tmp_path, "raw.png")
     cancelled = False
 
@@ -298,16 +367,24 @@ def test_cancelled_pdf_never_publishes_or_leaves_temporary_files(qapp, tmp_path,
             cancelled = True
 
     target = tmp_path / "out" / "cancelled.pdf"
+    if overwrite:
+        target.parent.mkdir()
+        target.write_bytes(b"existing")
     with pytest.raises(InterruptedError, match="Cancelled"):
         export_pdf(
             [doc.path],
             target,
             PdfOptions(),
+            overwrite=overwrite,
             progress=progress,
             cancelled=lambda: cancelled,
         )
-    assert not target.exists()
-    assert not list(target.parent.glob("*"))
+    if overwrite:
+        assert target.read_bytes() == b"existing"
+        assert list(target.parent.iterdir()) == [target]
+    else:
+        assert not target.exists()
+        assert not list(target.parent.glob("*"))
 
 
 def test_no_eligible_images_do_not_create_empty_pdf(qapp, tmp_path):
@@ -340,12 +417,46 @@ def test_pdf_checks_source_changes_and_preserves_existing_output(qapp, tmp_path,
     assert sorted(path.name for path in tmp_path.iterdir()) == ["out.pdf", "raw.png"]
 
 
-def test_pdf_write_failure_discards_incomplete_output(qapp, tmp_path, monkeypatch):
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_pdf_write_failure_discards_incomplete_output(qapp, tmp_path, monkeypatch, overwrite):
     doc = make_document(tmp_path, "raw.png")
+    target = tmp_path / "out.pdf"
+    if overwrite:
+        target.write_bytes(b"existing")
     monkeypatch.setattr("unframe_me.pdf_export.QFile.flush", lambda self: False)
     with pytest.raises(OSError, match="Could not finish PDF export"):
-        export_pdf([doc.path], tmp_path / "out.pdf", PdfOptions())
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["raw.png"]
+        export_pdf([doc.path], target, PdfOptions(), overwrite=overwrite)
+    if overwrite:
+        assert target.read_bytes() == b"existing"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["out.pdf", "raw.png"]
+    else:
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["raw.png"]
+
+
+def test_confirmed_pdf_replacement_keeps_old_file_until_complete(qapp, tmp_path):
+    doc = make_document(tmp_path, "raw.png")
+    target = tmp_path / "out.pdf"
+    target.write_bytes(b"existing")
+    original = doc.path.read_bytes()
+
+    def progress(message):
+        assert target.read_bytes() == b"existing"
+
+    result = export_pdf([doc.path], target, PdfOptions(), overwrite=True, progress=progress)
+    pdf = QPdfDocument()
+    assert pdf.load(str(result.path)) == QPdfDocument.Error.None_
+    assert pdf.pageCount() == 1
+    pdf.close()
+    assert doc.path.read_bytes() == original
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["out.pdf", "raw.png"]
+
+
+def test_pdf_overwrite_cannot_replace_an_original(qapp, tmp_path):
+    doc = make_document(tmp_path, "raw.png")
+    original = doc.path.read_bytes()
+    with pytest.raises(ValueError, match="Cannot export onto an original"):
+        export_pdf([doc.path], doc.path, PdfOptions(), overwrite=True)
+    assert doc.path.read_bytes() == original
 
 
 def test_pdf_dialog_exposes_modes_and_keeps_automatic_resizing_opt_in(qtbot, tmp_path, monkeypatch):
@@ -354,10 +465,13 @@ def test_pdf_dialog_exposes_modes_and_keeps_automatic_resizing_opt_in(qtbot, tmp
     assert dialog.options() == PdfOptions()
     assert not dialog.auto_resize.isChecked()
     assert not dialog.auto_resize.isEnabled()
+    assert not dialog.fit_stretch.isChecked()
+    assert not dialog.fit_stretch.isEnabled()
     assert not dialog.max_images.isEnabled()
     assert not dialog.padding.isEnabled()
     dialog.mode.setCurrentIndex(dialog.mode.findData("cropped"))
     assert dialog.padding.isEnabled()
+    assert dialog.fit_stretch.isEnabled()
     assert dialog.auto_resize.isEnabled() and not dialog.auto_resize.isChecked()
     assert not dialog.max_images.isEnabled()
     dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
@@ -394,7 +508,32 @@ def test_pdf_dialog_rejects_invalid_padding_only_in_cropped_modes(qtbot, tmp_pat
     assert dialog.result() == QDialog.DialogCode.Accepted
 
 
-def test_pdf_dialog_rejects_empty_or_existing_destinations(qtbot, tmp_path, monkeypatch):
+def test_fit_stretch_dialog_enables_page_limit_and_overrides_shared_resizing(qtbot):
+    dialog = PdfExportDialog()
+    qtbot.addWidget(dialog)
+    dialog.mode.setCurrentIndex(dialog.mode.findData("cropped"))
+    dialog.auto_resize.setChecked(True)
+    dialog.fit_stretch.setChecked(True)
+    dialog.max_images.setValue(2)
+    options = dialog.options()
+    assert options.fit_stretch and not options.auto_resize
+    assert options.max_per_page == 2
+    assert dialog.max_images.isEnabled() and not dialog.auto_resize.isEnabled()
+    dialog.mode.setCurrentIndex(dialog.mode.findData("uncropped"))
+    assert not dialog.options().fit_stretch
+    assert not dialog.fit_stretch.isEnabled()
+    assert not dialog.max_images.isEnabled()
+    dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
+    assert dialog.options().fit_stretch
+    assert dialog.max_images.isEnabled() and not dialog.auto_resize.isEnabled()
+    dialog.fit_stretch.setChecked(False)
+    assert not dialog.options().fit_stretch
+    assert dialog.auto_resize.isEnabled() and dialog.options().auto_resize
+    dialog.mode.setCurrentIndex(dialog.mode.findData("cropped"))
+    assert not dialog.max_images.isEnabled()
+
+
+def test_pdf_dialog_rejects_empty_or_directory_destinations(qtbot, tmp_path, monkeypatch):
     dialog = PdfExportDialog()
     qtbot.addWidget(dialog)
     messages = []
@@ -405,10 +544,34 @@ def test_pdf_dialog_rejects_empty_or_existing_destinations(qtbot, tmp_path, monk
     dialog.destination.setText(str(tmp_path))
     dialog.accept()
     assert dialog.result() != QDialog.DialogCode.Accepted
+    assert len(messages) == 2
+
+
+@pytest.mark.parametrize("browse", [False, True])
+@pytest.mark.parametrize("answer", [QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No])
+def test_pdf_dialog_confirms_existing_destination(qtbot, tmp_path, monkeypatch, browse, answer):
     target = tmp_path / "existing.pdf"
     target.write_bytes(b"keep")
-    dialog.destination.setText(str(target))
+    dialog = PdfExportDialog()
+    qtbot.addWidget(dialog)
+    questions = []
+
+    def question(*args):
+        questions.append(args)
+        return answer
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    if browse:
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(target), "")
+        )
+        dialog.browse()
+    else:
+        dialog.destination.setText(str(target.with_suffix("")))
     dialog.accept()
-    assert dialog.result() != QDialog.DialogCode.Accepted
-    assert len(messages) == 3
+    assert len(questions) == 1
+    assert target.name in questions[0][2]
+    assert questions[0][-1] == QMessageBox.StandardButton.No
+    assert dialog.overwrite == (answer == QMessageBox.StandardButton.Yes)
+    assert (dialog.result() == QDialog.DialogCode.Accepted) == dialog.overwrite
     assert target.read_bytes() == b"keep"

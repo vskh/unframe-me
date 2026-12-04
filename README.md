@@ -53,7 +53,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 | 📄 **PDF sheets** | Export originals or pack cropped cutouts onto printable pages, with optional automatic resizing. |
 | 💾 **Picks up where you left off** | Selections and brush edits are saved automatically and survive restarts. |
 | 🔒 **Private by design** | After a one-time model download, everything runs locally. No uploads, no telemetry. |
-| 🛡️ **Safe exports** | Originals are never touched; existing files are never overwritten. |
+| 🛡️ **Safe exports** | Originals are never touched; replacing an existing PDF requires confirmation. PNG exports never overwrite existing files. |
 
 Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
 
@@ -216,6 +216,14 @@ tighter layout. In Cropped mode this attempts all eligible images on one page;
 Custom cropped limits the number attempted on each page. Aspect ratios are
 preserved, and an image is never split across pages.
 
+Enable **Fit and enlarge to similar sizes** instead to size each crop independently
+to a similar printed area, then fit the cutouts together to maximize page use.
+Large crops shrink and small crops enlarge with smooth interpolation, without
+distorting their proportions. **Maximum images per page** applies in either
+cropped mode with this option enabled; remaining images continue on later pages,
+and a partially filled final page is resized independently. Enlargement can look
+softer and cannot restore detail missing from a small source crop.
+
 Pages have 10 mm margins. In cropped modes, **Cutout padding** uses CSS shorthand:
 one value for all sides, two for vertical/horizontal, three for
 top/horizontal/bottom, or four for top/right/bottom/left (for example,
@@ -226,8 +234,9 @@ during automatic resizing. The default `1.5mm` per side gives 3 mm between cutou
 Uncropped mode ignores padding. Transparent areas
 are placed on white. Cropped modes skip unprocessed photos, empty cutouts, and
 brush-only selections with no kept detection boxes, and report them after export.
-Originals and existing output files are never overwritten. **Cancel** stops PDF
-export without leaving a partial PDF.
+Originals are never overwritten. Existing PDFs can be replaced after confirmation;
+the previous file stays intact until export succeeds. **Cancel** stops PDF export
+without leaving a partial PDF or changing an existing one.
 
 ---
 
