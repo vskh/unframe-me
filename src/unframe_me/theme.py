@@ -51,6 +51,7 @@ QPushButton#segment { border-radius: 0; padding: 6px 12px; min-width: 84px; }
 QPushButton#segment[position="left"] {
     border-top-left-radius: 7px; border-bottom-left-radius: 7px; border-right: 0;
 }
+QPushButton#segment[position="middle"] { min-width: 44px; border-right: 0; }
 QPushButton#segment[position="right"] {
     border-top-right-radius: 7px; border-bottom-right-radius: 7px;
 }

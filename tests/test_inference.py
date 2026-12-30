@@ -15,6 +15,32 @@ from unframe_me.inference import Engine, detect_faces, load_person_weights
 from unframe_me.storage import Store
 
 
+def test_head_keeps_scalp_hair_and_ears_but_not_neck_or_neighbor():
+    class Parser:
+        def setInput(self, blob):
+            self.shape = blob.shape[-2:]
+
+        def forward(self):
+            logits = np.zeros((1, 19, *self.shape), np.float32)
+            logits[0, 1, 80:360, 150:360] = 20
+            logits[0, 17, 30:80, 150:360] = 20
+            logits[0, 7, 210:290, 120:150] = 20
+            logits[0, 8, 210:290, 360:390] = 20
+            logits[0, 14, 360:430, 200:310] = 20
+            logits[0, 17, 30:80, 410:460] = 20
+            return logits
+
+    engine = Engine()
+    engine.parser = Parser()
+    faces = np.zeros((1, 15), np.float32)
+    faces[0, :4] = (114, 114, 284, 284)
+    face, head = engine.face_and_head_masks(np.zeros((512, 512, 3), np.uint8), faces)
+    for x, y in [(256, 50), (135, 245), (375, 245)]:
+        assert head[0, y, x] == 255 and face[0, y, x] == 0
+    assert head[0, 390, 256] == head[0, 50, 430] == 0
+    assert face[0, 250, 256] == head[0, 250, 256] == 255
+
+
 def test_person_weights_are_verified_as_the_exact_bytes_loaded(tmp_path, monkeypatch):
     import torch
 
@@ -82,12 +108,13 @@ def test_real_model_recovers_closeup_people_and_faces(monkeypatch):
         assert len(masks) > 0, filename
         assert len(faces) > 0, filename
         assert any(person is not None for person in associations), filename
-        face_masks = engine.face_masks(document.rgba[:, :, :3], faces)
+        face_masks, head_masks = engine.face_and_head_masks(document.rgba[:, :, :3], faces)
         x, y, width, height = faces[0][:4].astype(int)
         assert face_masks[0][y + height // 2, x + width // 2] > 200, filename
         if filename == "closeup_002.jpg":
             # Hair above this face box must stay excluded in face-only mode.
             assert face_masks[0][y - height // 4, x + width // 2] < 50
+            assert head_masks[0][y - height // 4, x + width // 2] > 100
 
 
 @pytest.mark.skipif(

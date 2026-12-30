@@ -39,7 +39,9 @@ class Store:
             document.fingerprint,
             json.dumps(
                 {
-                    "schema": 2,
+                    "schema": 3,
+                    "head_selected": list(document.head_selected),
+                    "heads_parsed": document.heads_parsed,
                     "selected": list(document.selected),
                     "face_selected": list(document.face_selected),
                     "faces_parsed": document.faces_parsed,
@@ -55,6 +57,8 @@ class Store:
                 "edits": document.edits.copy(),
                 "face_masks": document.face_masks,
                 "face_edits": document.face_edits.copy(),
+                "head_masks": document.head_masks,
+                "head_edits": document.head_edits.copy(),
             },
         )
         with self.lock:
@@ -116,17 +120,27 @@ class Store:
                     return False
                 metadata = json.loads(record[2])
                 schema = metadata["schema"]
-                if schema not in (1, 2):
+                if schema not in (1, 2, 3):
                     return False
                 with np.load(self.directory / record[1], allow_pickle=False) as arrays:
                     masks, boxes, faces, edits = (
                         arrays[key] for key in ("masks", "boxes", "faces", "edits")
                     )
-                    if schema == 2:
+                    if schema >= 2:
                         face_masks, face_edits = arrays["face_masks"], arrays["face_edits"]
                     else:
                         face_masks = np.empty((0, *edits.shape), np.uint8)
                         face_edits = np.zeros(edits.shape, np.int8)
+                    if schema >= 3:
+                        head_masks, head_edits = arrays["head_masks"], arrays["head_edits"]
+                        head_selected, heads_parsed = (
+                            metadata["head_selected"],
+                            metadata["heads_parsed"],
+                        )
+                    else:
+                        head_masks = np.empty((0, *edits.shape), np.uint8)
+                        head_edits = np.zeros(edits.shape, np.int8)
+                        head_selected, heads_parsed = [], False
             face_selected = metadata.get("face_selected", [])
             faces_parsed = metadata.get("faces_parsed", False)
             selected = metadata["selected"]
@@ -141,6 +155,9 @@ class Store:
                 and face_edits.shape == edits.shape
                 and face_masks.shape == (len(face_selected), *edits.shape)
                 and (not faces_parsed or len(face_selected) == len(faces))
+                and head_edits.shape == edits.shape
+                and head_masks.shape == (len(head_selected), *edits.shape)
+                and len(head_selected) == (len(faces) if heads_parsed else 0)
             ):
                 return False
             document.masks, document.boxes, document.faces, document.edits = (
@@ -153,6 +170,8 @@ class Store:
             document.detected, document.revision = detected, revision
             document.face_masks, document.face_edits = face_masks, face_edits
             document.face_selected, document.faces_parsed = face_selected, faces_parsed
+            document.head_masks, document.head_edits = head_masks, head_edits
+            document.head_selected, document.heads_parsed = head_selected, heads_parsed
             document.alpha_cache = None
             return True
         except (OSError, ValueError, KeyError, TypeError, BadZipFile):

@@ -19,6 +19,7 @@ PARSER_FILE = "face_parsing_resnet18.onnx"
 # CelebAMask-HQ labels kept in face-only mode: skin, brows, eyes, glasses, nose, mouth, lips.
 # Hair, hat, ears, earrings, neck, necklace and clothes are excluded.
 FACE_CLASSES = (1, 2, 3, 4, 5, 6, 10, 11, 12, 13)
+HEAD_EXTRAS = (7, 8, 17)  # Both ears and hair.
 PARSER_SIZE = 512
 PARSER_CROP = 1.8
 MODEL_SPECS = (
@@ -192,19 +193,28 @@ def face_prior():
 FACE_PRIOR = face_prior()
 
 
-def face_probability(logits):
-    """Soft face-only probability, limited to the face region at the crop center."""
-    logits = logits - logits.max(axis=0, keepdims=True)
-    probabilities = np.exp(logits)
-    probabilities /= probabilities.sum(axis=0, keepdims=True)
-    face = probabilities[list(FACE_CLASSES)].sum(axis=0)
-    labels = np.isin(logits.argmax(axis=0), FACE_CLASSES).astype(np.uint8)
+def central_component(labels):
+    """Ignore disconnected subjects near the edges of the aligned crop."""
+    labels = labels.astype(np.uint8)
     _, components = cv2.connectedComponents(labels)
     low, high = PARSER_SIZE * 2 // 5, PARSER_SIZE * 3 // 5
     central = np.unique(components[low:high, low:high])
     keep = np.isin(components, central[central > 0]).astype(np.uint8)
-    keep = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    return face * keep * FACE_PRIOR
+    return cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+
+
+def face_and_head_probabilities(logits):
+    """Share one parser pass, but only constrain the face to the inner ellipse."""
+    logits = logits - logits.max(axis=0, keepdims=True)
+    probabilities = np.exp(logits)
+    probabilities /= probabilities.sum(axis=0, keepdims=True)
+    labels = logits.argmax(axis=0)
+    face = probabilities[list(FACE_CLASSES)].sum(axis=0)
+    head = face + probabilities[list(HEAD_EXTRAS)].sum(axis=0)
+    facial = np.isin(labels, FACE_CLASSES)
+    face = face * central_component(facial) * FACE_PRIOR
+    head *= central_component(facial | np.isin(labels, HEAD_EXTRAS))
+    return face, head
 
 
 class Engine:
@@ -267,11 +277,12 @@ class Engine:
         faces = detect_faces(self.face, rgb)
         return masks, boxes, faces, associate_faces(faces, boxes, masks), self.device
 
-    def face_masks(self, rgb, faces):
+    def face_and_head_masks(self, rgb, faces):
         height, width = rgb.shape[:2]
-        result = np.zeros((len(faces), height, width), np.uint8)
+        face_masks = np.zeros((len(faces), height, width), np.uint8)
+        head_masks = np.zeros_like(face_masks)
         if not len(faces):
-            return result
+            return face_masks, head_masks
         if self.parser is None:
             verify_models()
             self.parser = cv2.dnn.readNetFromONNX(str(model_directory() / PARSER_FILE))
@@ -289,13 +300,14 @@ class Engine:
                 borderValue=(124, 116, 104),
             )
             self.parser.setInput((cv2.dnn.blobFromImage(crop, 1 / 255) - mean) / std)
-            probability = face_probability(self.parser.forward()[0])
-            result[index] = cv2.warpAffine(
-                np.round(probability * 255).astype(np.uint8),
+            probabilities = face_and_head_probabilities(self.parser.forward()[0])
+            masks = cv2.warpAffine(
+                np.round(np.stack(probabilities, axis=-1) * 255).astype(np.uint8),
                 matrix,
                 (width, height),
                 flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                 borderMode=cv2.BORDER_CONSTANT,
                 borderValue=0,
             )
-        return result
+            face_masks[index], head_masks[index] = masks[:, :, 0], masks[:, :, 1]
+        return face_masks, head_masks

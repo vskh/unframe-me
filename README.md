@@ -13,7 +13,7 @@
 </div>
 
 Unframe Me is a desktop app that finds the people in your photos and saves
-them as transparent PNGs. Keep whole people, or just their faces. Fine-tune the
+them as transparent PNGs. Keep whole people, heads, or just faces. Fine-tune the
 result with a brush, then export a whole folder at once. Your photos are never
 uploaded anywhere, and your originals are never modified.
 
@@ -34,7 +34,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 > relying on them.
 
 > [!IMPORTANT]
-> **Non-commercial use only.** Face only mode uses a face-parsing model trained
+> **Non-commercial use only.** Head and Face only modes use a face-parsing model trained
 > on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), whose
 > terms allow only non-commercial research and education. See
 > [Models and licenses](#-models-and-licenses).
@@ -46,6 +46,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 | | |
 | --- | --- |
 | 🧍 **Whole person** | Cuts out each detected person, including hair, body and clothes. |
+| **Head** | Keeps the face, scalp, hair and ears, without the neck or body. |
 | 🙂 **Face only** | Keeps facial skin, eyebrows, eyes, glasses, nose and lips. Removes hair, ears, neck, hats and earrings. |
 | 👥 **Choose who stays** | Every detected person or face can be kept or excluded with one click. |
 | 🖌️ **Brush corrections** | **Erase** stray background or **Restore** missed areas, with undo. |
@@ -132,7 +133,7 @@ and `face_parsing_resnet18.onnx`.
 ## 🚀 How to use
 
 1. **Open a folder** (Ctrl+O). Your photos appear in the gallery.
-2. **Pick what to keep** with the **Whole person | Face only** toggle in the
+2. **Pick what to keep** with the **Whole person | Head | Face only** toggle in the
    toolbar. The choice is remembered and used for export.
 3. **Detect.** In the **Process** toolbar section, use **Run current** (Ctrl+D)
    for the photo you're viewing, or **Run selected** for photos selected with
@@ -150,7 +151,7 @@ and `face_parsing_resnet18.onnx`.
    exported, or the current photo if none are selected. Photos that haven't
    been detected yet are detected first. Optionally check **Crop to subjects**
    in the **Export** section to crop each PNG to the combined detection boxes
-   of the kept people or faces. Hover over any toolbar icon for an explanation.
+   of the kept subjects. Hover over any toolbar icon for an explanation.
 
 ### Reading the preview
 
@@ -161,8 +162,10 @@ and `face_parsing_resnet18.onnx`.
 - Tick **Original** to compare with the source photo, and untick **Outlines**
   to hide the boxes.
 
-Face only and Whole person keep separate selections and brush edits, so
-switching between them never loses work. Unframe Me detects faces; it does
+Each mode keeps separate selections and brush edits. For photos processed before
+Head was available, run **Detect current** once to generate head masks. Head
+starts from a detected face, so long hair outside the area around the face may
+need the Restore brush. Unframe Me detects faces; it does
 not recognize who anyone is.
 
 ### Shortcuts
@@ -183,13 +186,13 @@ selecting multiple photos.
 
 ### Output files
 
-Cutouts are named `<photo>_<ext>_cutout.png`, or `<photo>_<ext>_face_cutout.png`
-in Face only mode. If a name is taken, a number is added instead of
+Cutouts are named `<photo>_<ext>_cutout.png`, with `_head` or `_face` before
+`_cutout` in Head or Face only mode. If a name is taken, a number is added instead of
 overwriting. Exports use the original full resolution and orientation.
 Photos where nothing is selected are skipped and listed for review.
 
 **Crop to subjects** is off by default and remembered between sessions.
-It keeps one combined crop per photo, using the current Whole person or Face only
+It keeps one combined crop per photo, using the current mode's
 selection and full-resolution coordinates. The preview remains uncropped.
 Brush edits do not change the crop bounds, so restored areas outside the boxes
 are clipped. If only brush-restored foreground remains and no detected subject
@@ -200,7 +203,7 @@ is kept, disable cropping to export it; otherwise the photo is skipped for revie
 Use the **Export PDF** icon in the **Export** toolbar section. The dialog lets
 you choose A3, A4, A5, Letter or Legal paper, portrait or landscape orientation,
 and an output PDF filename. It exports the selected photos, or the current photo
-if none are selected, using the current Whole person / Face only selection.
+if none are selected, using the current mode's selection.
 PDF export never runs detection and is independent of the PNG crop checkbox.
 
 | Mode | Output |
@@ -347,7 +350,7 @@ you choose to set them up.
 | --- | --- | --- |
 | [torchvision Mask R-CNN](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.detection.maskrcnn_resnet50_fpn.html) | Finding people | BSD-3-Clause code; COCO-trained [weights may carry their own terms](https://docs.pytorch.org/vision/stable/models.html) |
 | [OpenCV YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | Finding faces | [MIT](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
-| [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing) BiSeNet ResNet18 | Face only mode | MIT code; trained on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), **non-commercial research and education only** |
+| [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing) BiSeNet ResNet18 | Head and Face only | MIT code; trained on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), **non-commercial research and education only** |
 
 Dependency licenses, including Qt's LGPL-3.0 terms for redistributing portable
 packages, are summarized in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -39,6 +39,7 @@ from .gallery import ThumbnailDelegate
 from .icons import toolbar_icon
 from .imaging import (
     FACE_MODE,
+    HEAD_MODE,
     PERSON_MODE,
     Document,
     export_png,
@@ -206,7 +207,7 @@ class Window(QMainWindow):
         self.export_action = export.defaultAction()
         self.crop_exports = QCheckBox("Crop to subjects", objectName="cropExports")
         self.crop_exports.setToolTip(
-            "Crop exported PNGs to the combined detection boxes of kept people or faces. "
+            "Crop exported PNGs to the combined detection boxes of kept subjects. "
             "Brush edits do not expand the crop. The preview stays full size."
         )
         self.crop_exports.setChecked(self.settings.value("crop_exports", False, type=bool))
@@ -270,6 +271,7 @@ class Window(QMainWindow):
         self.selection_buttons = {}
         for mode, text, tip, position in (
             (PERSON_MODE, "Whole person", "Keep entire people, including hair and body.", "left"),
+            (HEAD_MODE, "Head", "Keep the face, scalp, hair and ears without the neck.", "middle"),
             (FACE_MODE, "Face only", "Keep just the face, without hair, ears or neck.", "right"),
         ):
             button = QPushButton(text, objectName="segment")
@@ -590,16 +592,18 @@ class Window(QMainWindow):
     def describe(self, document):
         if not document.detected:
             message = "Not detected yet. Detect current, or use Restore to select manually."
-        elif document.face_mode and not document.faces_parsed:
-            message = "Face outlines not computed yet. Detect current to find precise faces."
-        elif document.face_mode and not len(document.face_masks):
-            message = "No faces detected - needs review. Restore brush can select foreground."
-        elif document.face_mode:
-            faces = len(document.face_masks)
-            message = (
-                f"{faces} {'face' if faces == 1 else 'faces'} found. "
-                "Check the faces you want to keep."
-            )
+        elif document.uses_parser:
+            subject = document.mode
+            count = len(document.subject_masks())
+            if not document.analyzed():
+                message = f"Use Detect current to find {subject}s in this photo."
+            elif not count:
+                message = f"No {subject}s detected. Restore brush can select foreground."
+            else:
+                message = (
+                    f"{count} {subject}{'s' if count != 1 else ''} found. "
+                    f"Check the {subject}s you want to keep."
+                )
         elif not len(document.masks):
             message = "No people detected - needs review. Restore brush can select foreground."
         else:
@@ -615,7 +619,7 @@ class Window(QMainWindow):
         self.subjects.blockSignals(True)
         self.subjects.clear()
         if self.document:
-            label = "Face" if self.document.face_mode else "Person"
+            label = self.document.mode.title()
             for index, selected in enumerate(self.document.subject_selected()):
                 item = QListWidgetItem(f"{label} {index + 1}")
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -850,10 +854,12 @@ class Window(QMainWindow):
                     masks, boxes, faces, associations, device = self.engine.detect(rgb, requested)
                     if cancelled():
                         raise InterruptedError("Cancelled after inference")
-                    face_masks = self.engine.face_masks(rgb, faces)
+                    face_masks, head_masks = self.engine.face_and_head_masks(rgb, faces)
                     if cancelled():
                         raise InterruptedError("Cancelled after face parsing")
-                    document.update_detection(masks, boxes, faces, associations, face_masks)
+                    document.update_detection(
+                        masks, boxes, faces, associations, face_masks, head_masks
+                    )
                 if cancelled():
                     raise InterruptedError("Cancelled")
                 if source_signature(path) != signature:
@@ -874,7 +880,7 @@ class Window(QMainWindow):
                     else:
                         output = export_png(document, destination, crop=crop)
                 elif not len(document.subject_masks()):
-                    subjects = "faces" if mode == FACE_MODE else "people"
+                    subjects = f"{mode}s" if document.uses_parser else "people"
                     review = f"Needs review: no detected {subjects}"
                 return document, output, device, review
 

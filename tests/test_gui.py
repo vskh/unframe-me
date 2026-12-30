@@ -279,21 +279,27 @@ def test_face_only_toggle_switches_subjects_and_export(qtbot, tmp_path, monkeypa
         masks[0, :, :40] = 255
         return masks, np.array([[0, 0, 40, 60]]), faces, [0, None], "cpu"
 
-    def face_masks(rgb, found):
+    def face_and_head_masks(rgb, found):
         masks = np.zeros((2, 60, 80), np.uint8)
         masks[0, 5:20, 5:20] = 255
         masks[1, 5:20, 55:70] = 255
-        return masks
+        heads = masks.copy()
+        heads[0, :20, 2:23] = 255
+        return masks, heads
 
     monkeypatch.setattr(window.engine, "detect", detect)
-    monkeypatch.setattr(window.engine, "face_masks", face_masks)
+    monkeypatch.setattr(window.engine, "face_and_head_masks", face_and_head_masks)
     window.detect_current()
     qtbot.waitUntil(lambda: not window.batch)
     assert window.subjects.count() == 1
+    window.selection_buttons["head"].click()
+    assert window.subjects.item(0).text() == "Head 1"
+    window.toggle_person(0)
     window.selection_buttons["face"].click()
     assert [window.subjects.item(row).text() for row in range(2)] == ["Face 1", "Face 2"]
     window.toggle_person(1)
     assert window.document.face_selected == [True, False]
+    assert window.document.head_selected == [False, True]
     assert window.document.selected == [True]
     output = tmp_path / "output"
     window.crop_exports.setChecked(crop)

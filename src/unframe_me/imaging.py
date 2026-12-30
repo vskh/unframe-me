@@ -51,6 +51,7 @@ def source_signature(path):
 
 
 PERSON_MODE = "person"
+HEAD_MODE = "head"
 FACE_MODE = "face"
 
 
@@ -104,6 +105,10 @@ class Document:
     face_selected: list = field(default_factory=list)
     face_edits: np.ndarray | None = None
     faces_parsed: bool = False
+    head_masks: np.ndarray | None = None
+    head_selected: list = field(default_factory=list)
+    head_edits: np.ndarray | None = None
+    heads_parsed: bool = False
     mode: str = PERSON_MODE
     alpha_cache: tuple | None = field(default=None, repr=False, compare=False)
 
@@ -113,6 +118,10 @@ class Document:
             self.face_masks = np.empty((0, height, width), np.uint8)
         if self.face_edits is None:
             self.face_edits = np.zeros((height, width), np.int8)
+        if self.head_masks is None:
+            self.head_masks = np.empty((0, height, width), np.uint8)
+        if self.head_edits is None:
+            self.head_edits = np.zeros((height, width), np.int8)
 
     @classmethod
     def open(cls, path):
@@ -141,17 +150,33 @@ class Document:
         )
 
     @property
-    def face_mode(self):
-        return self.mode == FACE_MODE
+    def uses_parser(self):
+        return self.mode in (FACE_MODE, HEAD_MODE)
 
     def subject_masks(self):
-        return self.face_masks if self.face_mode else self.masks
+        if self.mode == HEAD_MODE:
+            return self.head_masks
+        return self.face_masks if self.mode == FACE_MODE else self.masks
 
     def subject_selected(self):
-        return self.face_selected if self.face_mode else self.selected
+        if self.mode == HEAD_MODE:
+            return self.head_selected
+        return self.face_selected if self.mode == FACE_MODE else self.selected
 
     def subject_boxes(self):
-        return face_boxes(self.faces) if self.face_mode else self.boxes
+        if not self.uses_parser:
+            return self.boxes
+        boxes = face_boxes(self.faces)
+        if self.mode == HEAD_MODE:
+            if not self.heads_parsed:
+                return boxes[:0]
+            # Extend the detector box to include hair and ears, never brush strokes.
+            for box, mask in zip(boxes, self.head_masks, strict=True):
+                bounds = Image.fromarray(mask > 115).getbbox()
+                if bounds:
+                    box[:2] = np.minimum(box[:2], bounds[:2])
+                    box[2:] = np.maximum(box[2:], bounds[2:])
+        return boxes
 
     def crop_box(self, size):
         boxes = np.asarray(
@@ -179,10 +204,14 @@ class Document:
         return (*lower, *upper)
 
     def current_edits(self):
-        return self.face_edits if self.face_mode else self.edits
+        if self.mode == HEAD_MODE:
+            return self.head_edits
+        return self.face_edits if self.mode == FACE_MODE else self.edits
 
     def analyzed(self):
-        return self.faces_parsed if self.face_mode else self.detected
+        if self.mode == HEAD_MODE:
+            return self.heads_parsed
+        return self.faces_parsed if self.mode == FACE_MODE else self.detected
 
     def selection_alpha(self):
         masks, selected = self.subject_masks(), self.subject_selected()
@@ -193,7 +222,7 @@ class Document:
             if kept:
                 raw = np.maximum.reduce(kept).astype(np.int32)
                 # Face parsing edges are softer than person masks, so they get a steeper ramp.
-                low, span = (115, 75) if self.face_mode else (80, 100)
+                low, span = (115, 75) if self.uses_parser else (80, 100)
                 alpha = np.clip((raw - low) * 255 // span, 0, 255).astype(np.uint8)
             else:
                 alpha = np.zeros(self.edits.shape, np.uint8)
@@ -222,10 +251,20 @@ class Document:
         self.subject_selected()[index] = bool(value)
         self.revision += 1
 
-    def update_detection(self, masks, boxes, faces, associations, face_masks=None):
+    def update_detection(self, masks, boxes, faces, associations, face_masks=None, head_masks=None):
         boxes = np.asarray(boxes).reshape(-1, 4)
         faces = np.asarray(faces, dtype=np.float32).reshape(-1, 15)
         self.selected = match_selection(self.boxes, self.selected, boxes)
+        self.head_selected = match_selection(
+            face_boxes(self.faces) if self.heads_parsed else [],
+            self.head_selected,
+            face_boxes(faces),
+        )
+        self.heads_parsed = head_masks is not None
+        if head_masks is None:
+            self.head_selected = []
+            head_masks = np.empty((0, *self.edits.shape), np.uint8)
+        self.head_masks = head_masks
         self.face_selected = match_selection(
             face_boxes(self.faces) if self.faces_parsed else [],
             self.face_selected,
@@ -314,7 +353,7 @@ def export_image(document, *, crop=False, original=False, allow_empty=False):
 def export_png(document, destination, *, crop=False):
     destination = Path(destination)
     image = export_image(document, crop=crop)
-    kind = "_face" if document.face_mode else ""
+    kind = f"_{document.mode}" if document.uses_parser else ""
     base = f"{document.path.stem}_{document.path.suffix[1:].lower()}{kind}_cutout"
     target = destination / f"{base}.png"
     temporary = None

@@ -80,10 +80,11 @@ class Canvas(QGraphicsView):
         document = self.document
         if not self.overlays:
             return
-        if document.face_mode:
-            if document.faces_parsed:
+        if document.uses_parser:
+            if document.analyzed():
                 for index, box in enumerate(document.subject_boxes()):
-                    self.outline(box, f"Face {index + 1}", document.face_selected[index])
+                    label = f"{document.mode.title()} {index + 1}"
+                    self.outline(box, label, document.subject_selected()[index])
             return
         for index, box in enumerate(document.boxes):
             self.outline(box, f"Person {index + 1}", document.selected[index])
@@ -155,8 +156,8 @@ class Canvas(QGraphicsView):
             document.brush((x, y), (x, y), self.radius, self.mode == "Restore")
             self.refresh_picture()
             return
-        if document.face_mode:
-            if document.faces_parsed:
+        if document.uses_parser:
+            if document.analyzed():
                 hits = [
                     index
                     for index, (left, top, right, bottom) in enumerate(document.subject_boxes())

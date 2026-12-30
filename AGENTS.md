@@ -49,7 +49,7 @@ the entire repository. `app.py` coordinates behavior; image operations belong in
 
 - `Document` holds a working image capped at 1280 pixels per side. Export rereads
   the EXIF-oriented original and scales masks to its full resolution.
-- Whole-person and face-only modes have separate masks, selections, and brush
+- Whole-person, head and face-only modes have separate masks, selections, and brush
   layers. Use the mode-aware `Document` helpers instead of assuming person mode.
 - Preserve source alpha. Clear RGB values under fully transparent exported pixels;
   soft edges still retain source colors, so cutouts are not secure redaction.

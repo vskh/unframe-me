@@ -59,7 +59,7 @@ def inference_smoke_test():
         [[64, 64, 128, 128, 100, 110, 150, 110, 125, 130, 105, 155, 145, 155, 0.99]],
         dtype=np.float32,
     )
-    face_masks = engine.face_masks(rgb, face)
-    if face_masks.shape != (1, *rgb.shape[:2]):
+    face_masks, head_masks = engine.face_and_head_masks(rgb, face)
+    if face_masks.shape != (1, *rgb.shape[:2]) or head_masks.shape != face_masks.shape:
         raise RuntimeError("Face parsing produced invalid output")
     print("Unframe Me inference smoke check passed (person detection, faces, face parsing).")

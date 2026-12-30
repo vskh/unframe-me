@@ -1,4 +1,5 @@
 import errno
+import json
 import os
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from PIL import Image
 
 from unframe_me.imaging import (
     FACE_MODE,
+    HEAD_MODE,
     PERSON_MODE,
     Document,
     export_png,
@@ -206,6 +208,50 @@ def test_face_mode_keeps_its_own_selection_and_edits(document, tmp_path):
     loaded.mode = FACE_MODE
     assert loaded.faces_parsed and loaded.face_selected == [False]
     np.testing.assert_array_equal(loaded.alpha(), document.alpha())
+
+
+def test_head_crop_and_edits_survive_redetection_and_reload(document, tmp_path):
+    faces = np.zeros((1, 15), np.float32)
+    faces[0, :4] = (8, 8, 12, 16)
+    head = np.zeros((1, 40, 60), np.uint8)
+    head[0, 2:24, 4:23] = 255
+    document.mode = HEAD_MODE
+    document.update_detection(document.masks, document.boxes, faces, [0], head, head)
+    document.toggle(0, False)
+    document.update_detection(document.masks, document.boxes, faces, [0], head, head)
+    assert not document.alpha().any()
+    assert document.face_selected == [True]
+    document.toggle(0, True)
+    document.begin_stroke()
+    document.brush((12, 12), (12, 12), 2, False)
+    document.end_stroke()
+    store = Store(tmp_path / "state")
+    store.save(document)
+    loaded = Document.open(document.path)
+    assert store.restore(loaded)
+    loaded.mode = HEAD_MODE
+    assert loaded.analyzed() and not loaded.face_edits.any()
+    path = export_png(loaded, tmp_path, crop=True)
+    assert path.name == "people_png_head_cutout.png"
+    image = read_image(path)
+    assert image.size == (19, 22)
+    assert image.getpixel((0, 0))[3] == 255 and image.getpixel((8, 10))[3] == 0
+
+
+def test_legacy_face_edits_open_without_inventing_heads(document, tmp_path):
+    store = Store(tmp_path / "state")
+    document.face_edits[10, 10] = 1
+    store.save(document)
+    with store.connect() as database:
+        metadata = json.loads(database.execute("SELECT metadata FROM edits").fetchone()[0])
+        metadata["schema"] = 2
+        del metadata["head_selected"], metadata["heads_parsed"]
+        database.execute("UPDATE edits SET metadata=?", (json.dumps(metadata),))
+    loaded = Document.open(document.path)
+    assert store.restore(loaded)
+    assert loaded.face_edits[10, 10] == 1
+    loaded.mode = HEAD_MODE
+    assert not loaded.analyzed() and not loaded.alpha().any()
 
 
 def test_incomplete_edit_artifact_does_not_change_open_document(document, tmp_path):
