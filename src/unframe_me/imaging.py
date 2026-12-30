@@ -3,12 +3,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from pi_heif import register_heif_opener
 from PIL import Image, ImageDraw, ImageOps
 
 from .inference import box_overlap, digest
 from .publishing import publish_no_replace
 
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+register_heif_opener()
+
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 WORK_SIZE = 1280
 
 

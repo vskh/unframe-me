@@ -27,6 +27,9 @@ def smoke_test():
         raise RuntimeError("Inference dependencies failed their smoke check")
     if cv2.cvtColor(np.zeros((2, 2, 3), np.uint8), cv2.COLOR_RGB2BGR).shape != (2, 2, 3):
         raise RuntimeError("OpenCV failed its smoke check")
+    heic = Document.open(Path(__file__).with_name("rotated.heic"))
+    if heic.original_size != (64, 96) or heic.rgba[16, 32, 0] < 240 or heic.rgba[80, 32, 2] < 240:
+        raise RuntimeError("HEIC decoding or orientation failed its smoke check")
     with tempfile.TemporaryDirectory() as directory:
         source = Path(directory) / "photo.png"
         Image.new("RGBA", (80, 60), (255, 0, 0, 255)).save(source)
@@ -40,7 +43,7 @@ def smoke_test():
             raise RuntimeError("Image export failed its smoke check")
     widget.close()
     application.processEvents()
-    print("Unframe Me smoke check passed (Qt, PyTorch, torchvision, OpenCV, PNG export).")
+    print("Unframe Me smoke check passed (Qt, PyTorch, torchvision, OpenCV, HEIC, PNG export).")
 
 
 def inference_smoke_test():
