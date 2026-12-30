@@ -15,6 +15,22 @@ from unframe_me.inference import Engine, detect_faces, load_person_weights
 from unframe_me.storage import Store
 
 
+def test_head_smooths_scalloped_skin_without_blurring_hair_or_ears():
+    y, x = np.indices((128, 192))
+    skin = y < 80 + 4 * np.cos(x * np.pi / 8)
+    labels = skin.astype(np.uint8)
+    labels[75:95, 20:23] = 17
+    labels[75:90, 160:170] = 8
+    mask = (labels != 0).astype(np.float32)
+    result = inference.smooth_head_contour(mask, labels)
+    jaw = result[:, 48:144]
+    edge = (jaw > 0.6).sum(axis=0)
+    assert np.ptp(edge) <= 2 and abs(edge.mean() - 80) < 1
+    assert ((jaw > 0.45) & (jaw < 0.75)).sum(axis=0).max() <= 2
+    np.testing.assert_array_equal(result[:, 19:24], mask[:, 19:24])
+    np.testing.assert_array_equal(result[:, 160:170], mask[:, 160:170])
+
+
 def test_head_keeps_scalp_hair_and_ears_but_not_neck_or_neighbor():
     class Parser:
         def setInput(self, blob):

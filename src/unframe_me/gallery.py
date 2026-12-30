@@ -1,7 +1,7 @@
 from collections import OrderedDict
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPen, QPixmap
 from PySide6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem
 
 THUMBNAIL_CACHE_SIZE = 256
@@ -31,6 +31,12 @@ class ThumbnailDelegate(QStyledItemDelegate):
         elif row not in self.failed:
             self.requested.add(row)
         super().paint(painter, option, index)
+        if index == self.gallery.currentIndex():
+            painter.save()
+            painter.setPen(QPen(QColor("#8ce2bf"), 3))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(option.rect.adjusted(2, 2, -2, -2), 4, 4)
+            painter.restore()
 
     def next_row(self):
         self.trim_cache()

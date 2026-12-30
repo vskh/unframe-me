@@ -110,6 +110,30 @@ class PdfExportDialog(QDialog):
         self.fit_stretch.toggled.connect(self.update_mode)
         self.update_mode()
 
+    def restore_settings(self, settings):
+        defaults = PdfOptions()
+        self.paper.setCurrentText(settings.value("pdf/paper", defaults.paper, type=str))
+        landscape = settings.value("pdf/landscape", defaults.landscape, type=bool)
+        self.orientation.setCurrentIndex(int(landscape))
+        mode = settings.value("pdf/mode", defaults.mode, type=str)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(mode)))
+        self.max_images.setValue(
+            settings.value("pdf/max_per_page", defaults.max_per_page, type=int)
+        )
+        self.padding.setText(settings.value("pdf/padding", defaults.padding, type=str))
+        self.auto_resize.setChecked(settings.value("pdf/auto_resize", False, type=bool))
+        self.fit_stretch.setChecked(settings.value("pdf/fit_stretch", False, type=bool))
+
+    def save_settings(self, settings):
+        settings.setValue("pdf/paper", self.paper.currentText())
+        settings.setValue("pdf/landscape", self.orientation.currentIndex() == 1)
+        settings.setValue("pdf/mode", self.mode.currentData())
+        settings.setValue("pdf/max_per_page", self.max_images.value())
+        if self.padding.isEnabled():
+            settings.setValue("pdf/padding", self.padding.text())
+        settings.setValue("pdf/auto_resize", self.auto_resize.isChecked())
+        settings.setValue("pdf/fit_stretch", self.fit_stretch.isChecked())
+
     def update_mode(self):
         mode = self.mode.currentData()
         self.fit_stretch.setEnabled(mode != "uncropped")

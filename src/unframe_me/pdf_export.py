@@ -250,6 +250,7 @@ def export_pdf(
     mode=PERSON_MODE,
     overwrite=False,
     progress=lambda message: None,
+    progress_counts=lambda current, total, unit: None,
     cancelled=lambda: False,
 ):
     destination = Path(destination)
@@ -263,6 +264,7 @@ def export_pdf(
         if path.resolve() == destination.resolve():
             raise ValueError("Cannot export onto an original")
         progress(f"Preparing PDF {index + 1}/{len(paths)}: {path.name}")
+        progress_counts(index + 1, len(paths), "photos")
         document = load_document(path)
         document.mode = mode
         processed = document.analyzed() or bool(document.current_edits().any())
@@ -290,6 +292,7 @@ def export_pdf(
     layout = options.page_layout()
     bounds = layout.paintRect(QPageLayout.Unit.Point).size()
     progress("Arranging PDF pages...")
+    progress_counts(0, 0, "")
     pages = layout_pages(
         [source.size for source in sources], (bounds.width(), bounds.height()), options, cancelled
     )
@@ -302,7 +305,16 @@ def export_pdf(
         ) as stream:
             temporary = Path(stream.name)
         _write_pdf(
-            temporary, sources, pages, layout, load_document, mode, cropped, progress, cancelled
+            temporary,
+            sources,
+            pages,
+            layout,
+            load_document,
+            mode,
+            cropped,
+            progress,
+            cancelled,
+            progress_counts,
         )
         for source in sources:
             _check_cancelled(cancelled)
@@ -319,7 +331,18 @@ def export_pdf(
     return PdfResult(destination, len(pages), len(sources), skipped)
 
 
-def _write_pdf(target, sources, pages, layout, load_document, mode, cropped, progress, cancelled):
+def _write_pdf(
+    target,
+    sources,
+    pages,
+    layout,
+    load_document,
+    mode,
+    cropped,
+    progress,
+    cancelled,
+    progress_counts,
+):
     device = QFile(str(target))
     if not device.open(QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(device.errorString())
@@ -348,6 +371,7 @@ def _write_pdf(target, sources, pages, layout, load_document, mode, cropped, pro
                 Qt.GlobalColor.white,
             )
             progress(f"Writing PDF page {page_index + 1}/{len(pages)}")
+            progress_counts(page_index + 1, len(pages), "pages")
             for item in page:
                 _check_cancelled(cancelled)
                 source = sources[item.index]

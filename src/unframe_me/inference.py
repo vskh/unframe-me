@@ -203,6 +203,21 @@ def central_component(labels):
     return cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
 
 
+def smooth_head_contour(head, labels):
+    """Smooth skin in the fixed-size parser crop, protecting hair and ear detail."""
+    skin = (labels == 1).astype(np.uint8)
+    detail = np.isin(labels, HEAD_EXTRAS).astype(np.uint8)
+    neighborhood = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))
+    weight = cv2.dilate(skin, neighborhood) * (1 - cv2.dilate(detail, neighborhood))
+    weight = cv2.GaussianBlur(weight.astype(np.float32), (9, 9), 2)
+    # Average the silhouette rather than the photo, then narrow the transition
+    # around the midpoint of the head alpha ramp (115..190 out of 255).
+    silhouette = (head > 0.6).astype(np.float32)
+    smooth = cv2.GaussianBlur(silhouette, (0, 0), 6)
+    refined = np.clip((smooth - 0.5) * 3 + 0.6, 0, 1)
+    return head + weight * (refined - head)
+
+
 def face_and_head_probabilities(logits):
     """Share one parser pass, but only constrain the face to the inner ellipse."""
     logits = logits - logits.max(axis=0, keepdims=True)
@@ -214,7 +229,7 @@ def face_and_head_probabilities(logits):
     facial = np.isin(labels, FACE_CLASSES)
     face = face * central_component(facial) * FACE_PRIOR
     head *= central_component(facial | np.isin(labels, HEAD_EXTRAS))
-    return face, head
+    return face, smooth_head_contour(head, labels)
 
 
 class Engine:

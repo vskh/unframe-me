@@ -133,6 +133,8 @@ and `face_parsing_resnet18.onnx`.
 ## 🚀 How to use
 
 1. **Open a folder** (Ctrl+O). Your photos appear in the gallery.
+   A mint outline follows the current photo as you press ← or →. The filled
+   highlight marks photos selected for batch operations and stays unchanged.
 2. **Pick what to keep** with the **Person | Head | Face** toggle in the
    toolbar. The choice is remembered and used for export.
 3. **Detect.** In the **Process** toolbar section, use **Run current** (Ctrl+D)
@@ -163,7 +165,9 @@ and `face_parsing_resnet18.onnx`.
   to hide the boxes.
 
 Each mode keeps separate selections and brush edits. For photos processed before
-Head was available, run **Detect current** once to generate head masks. Head
+Head was available, run **Detect current** once to generate head masks.
+Head smooths small bumps along skin edges while preserving hair and ear detail.
+Run **Detect current** again to apply this to an older detection. Head
 starts from a detected face, so long hair outside the area around the face may
 need the Restore brush. Unframe Me detects faces; it does
 not recognize who anyone is.
@@ -183,6 +187,10 @@ not recognize who anyone is.
 Choose **Pan** in the editing mode menu to drag the view, and **Fit** to reset
 the zoom. On macOS, use Command (⌘) in place of Ctrl for shortcuts and
 selecting multiple photos.
+
+The status bar counts completed photos during batch detection and PNG export.
+For PDF export, the bar tracks photos during preparation and pages during writing.
+It animates while arranging pages, processing a single photo or setting up models.
 
 ### Output files
 
@@ -205,6 +213,9 @@ you choose A3, A4, A5, Letter or Legal paper, portrait or landscape orientation,
 and an output PDF filename. It exports the selected photos, or the current photo
 if none are selected, using the current mode's selection.
 PDF export never runs detection and is independent of the PNG crop checkbox.
+The dialog remembers the last confirmed paper size, orientation, layout, image
+limit, resizing options, padding and output path across sessions. Cancelling the
+dialog leaves these settings unchanged. Replacing a PDF always needs confirmation.
 
 | Mode | Output |
 | --- | --- |

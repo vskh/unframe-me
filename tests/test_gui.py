@@ -19,6 +19,34 @@ def isolate_preferences(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
 
 
+def test_gallery_cursor_follows_arrows_without_changing_selection(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    for row in range(3):
+        Image.new("RGB", (80, 60), "red").save(tmp_path / f"{row}.png")
+    window = Window(tmp_path)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+    gallery = window.gallery
+    gallery.item(0).setSelected(True)
+    gallery.item(2).setSelected(True)
+    window.canvas.setFocus()
+
+    def has_cursor(row):
+        rect = gallery.visualItemRect(gallery.item(row))
+        image = gallery.viewport().grab(rect).toImage()
+        return image.pixelColor(image.width() // 2, round(2 * image.devicePixelRatio())) == QColor(
+            "#8ce2bf"
+        )
+
+    assert has_cursor(0) and not has_cursor(1)
+    qtbot.keyClick(window.canvas, Qt.Key.Key_Right)
+    assert not has_cursor(0) and has_cursor(1)
+    qtbot.keyClick(window.canvas, Qt.Key.Key_Left)
+    assert has_cursor(0) and not has_cursor(1)
+    assert sorted(map(gallery.row, gallery.selectedItems())) == [0, 2]
+
+
 def test_two_queues_churning_short_jobs_deliver_on_gui_thread(qtbot):
     queues = [Queue(), Queue(niceness=10)]
     outcomes = []
@@ -115,6 +143,7 @@ def test_run_selected_processes_only_selection_or_current(
 def test_pdf_export_action_replaces_existing_file_after_confirmation(qtbot, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     Image.new("RGB", (80, 60), "red").save(tmp_path / "photo.png")
+    Image.new("RGB", (80, 60), "blue").save(tmp_path / "second.png")
     target = tmp_path / "existing.pdf"
     target.write_bytes(b"existing")
     window = Window(tmp_path)
@@ -131,11 +160,68 @@ def test_pdf_export_action_replaces_existing_file_after_confirmation(qtbot, tmp_
         return dialog.result()
 
     monkeypatch.setattr(PdfExportDialog, "exec", accept_dialog)
+    window.gallery.selectAll()
+    counts = []
+    window.pdf_progress.connect(lambda *args: counts.append(window.work_progress.text()))
     window.pdf_action.trigger()
     qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
     assert not errors
     assert target.read_bytes().startswith(b"%PDF-")
+    assert counts == ["1 / 2 photos", "2 / 2 photos", "", "1 / 2 pages", "2 / 2 pages"]
     window.close()
+
+
+def test_pdf_preferences_survive_restart_and_cancel(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    Image.new("RGB", (80, 60), "red").save(tmp_path / "photo.png")
+    target = tmp_path / "layout.pdf"
+
+    def skip_render(*args, **kwargs):
+        raise InterruptedError
+
+    monkeypatch.setattr("unframe_me.app.export_pdf", skip_render)
+
+    def choose(dialog):
+        dialog.destination.setText(str(target))
+        dialog.paper.setCurrentText("Letter")
+        dialog.orientation.setCurrentIndex(1)
+        dialog.mode.setCurrentIndex(dialog.mode.findData("custom"))
+        dialog.max_images.setValue(9)
+        dialog.padding.setText("2mm 4mm")
+        dialog.auto_resize.setChecked(True)
+        dialog.fit_stretch.setChecked(True)
+        dialog.accept()
+        return dialog.result()
+
+    window = Window(tmp_path)
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.document is not None)
+    monkeypatch.setattr(PdfExportDialog, "exec", choose)
+    window.pdf_action.trigger()
+    qtbot.waitUntil(lambda: not window.batch)
+    window.close()
+
+    reopened = Window(tmp_path)
+    qtbot.addWidget(reopened)
+    qtbot.waitUntil(lambda: reopened.document is not None)
+    target.touch()
+    seen = []
+
+    def cancel(dialog):
+        seen.append(dialog.options())
+        assert dialog.destination.text() == str(target) and not dialog.overwrite
+        assert dialog.auto_resize.isChecked() and not dialog.auto_resize.isEnabled()
+        dialog.paper.setCurrentText("A3")
+        dialog.reject()
+        return dialog.result()
+
+    monkeypatch.setattr(PdfExportDialog, "exec", cancel)
+    reopened.pdf_action.trigger()
+    reopened.pdf_action.trigger()
+    assert len(seen) == 2 and seen[0] == seen[1]
+    options = seen[0]
+    assert options.paper == "Letter" and options.landscape and options.mode == "custom"
+    assert options.max_per_page == 9 and options.padding == "2mm 4mm" and options.fit_stretch
 
 
 def test_failed_save_blocks_navigation_and_close_until_recovered(qtbot, tmp_path, monkeypatch):
@@ -409,9 +495,13 @@ def test_batch_cancel_keeps_queued_preview(qtbot, tmp_path, monkeypatch):
     window.start_batch(sources[:2], tmp_path / "out")
     try:
         qtbot.waitUntil(started.is_set)
+        assert not window.work_progress.isHidden()
+        assert window.work_progress.maximum() == 2
+        assert window.work_progress.value() == 0
         window.navigate(1)
         window.navigate(1)
         window.cancel()
+        assert not window.work_progress.isHidden()
     finally:
         release.set()
     qtbot.waitUntil(lambda: not window.batch)
@@ -420,6 +510,7 @@ def test_batch_cancel_keeps_queued_preview(qtbot, tmp_path, monkeypatch):
     assert window.document.path == sources[2]
     assert not (tmp_path / "out").exists()
     assert "2 cancelled" in window.statusBar().currentMessage()
+    assert window.work_progress.isHidden()
     window.close()
 
 
@@ -613,6 +704,7 @@ def test_toolbar_commands_follow_processing_lifecycle(
         commands[operation]()
         qtbot.waitUntil(started.is_set)
         assert window.cancel_action.isEnabled()
+        assert not window.work_progress.isHidden() and window.work_progress.maximum() == 0
         assert not window.run_current_action.isEnabled()
         assert not window.run_selected_action.isEnabled()
         assert not window.export_action.isEnabled()
@@ -629,10 +721,12 @@ def test_toolbar_commands_follow_processing_lifecycle(
         if outcome == "cancel":
             window.cancel_action.trigger()
             assert not window.cancel_action.isEnabled()
+            assert not window.work_progress.isHidden()
             assert not window.run_selected_action.isEnabled()
     finally:
         release.set()
     qtbot.waitUntil(lambda: not window.batch and not window.jobs.busy)
+    assert window.work_progress.isHidden()
     assert not window.cancel_action.isEnabled()
     assert window.run_current_action.isEnabled()
     assert window.run_selected_action.isEnabled()

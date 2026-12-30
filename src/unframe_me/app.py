@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSizePolicy,
     QSlider,
@@ -59,6 +60,7 @@ from .theme import WORKSPACE_STYLE, configure_theme_palette
 class Window(QMainWindow):
     save_failed = Signal(str)
     save_succeeded = Signal(object, int)
+    pdf_progress = Signal(int, int, str)
 
     def __init__(self, folder=None):
         super().__init__()
@@ -74,6 +76,12 @@ class Window(QMainWindow):
         self.jobs.completed.connect(self.completed)
         self.jobs.progress.connect(self.statusBar().showMessage)
         self.jobs.idle.connect(self.idle)
+        self.work_progress = QProgressBar()
+        self.work_progress.setMinimumWidth(240)
+        self.pdf_progress.connect(self.update_progress)
+        self.work_progress.setAccessibleName("Background work")
+        self.statusBar().addPermanentWidget(self.work_progress)
+        self.work_progress.hide()
         # Thumbnails and previews never wait behind detection.
         self.loader = Queue(self)
         self.loader.completed.connect(self.completed)
@@ -742,6 +750,7 @@ class Window(QMainWindow):
             "An existing model folder can be supplied through UNFRAME_ME_MODELS.",
         )
         if answer == QMessageBox.StandardButton.Yes:
+            self.show_progress()
             self.jobs.submit(
                 ("setup",), lambda progress, cancelled: provision_models(progress, cancelled)
             )
@@ -779,6 +788,7 @@ class Window(QMainWindow):
             return
         default = str((self.folder or Path.home()) / "cutouts.pdf")
         dialog = PdfExportDialog(self, self.settings.value("pdf_file", default, type=str))
+        dialog.restore_settings(self.settings)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         paths = self.selected_paths()
@@ -787,8 +797,10 @@ class Window(QMainWindow):
         overwrite = dialog.overwrite
         mode = self.selection_mode
         self.settings.setValue("pdf_file", str(destination))
+        dialog.save_settings(self.settings)
         self.batch = True
         self.pdf_exporting = True
+        self.show_progress()
         self.set_edit_enabled(False)
         self.jobs.submit(
             ("pdf", self.generation),
@@ -800,9 +812,20 @@ class Window(QMainWindow):
                 mode=mode,
                 overwrite=overwrite,
                 progress=progress,
+                progress_counts=self.pdf_progress.emit,
                 cancelled=cancelled,
             ),
         )
+
+    def show_progress(self, total=0):
+        self.update_progress(0, total if total > 1 else 0, "photos")
+        self.work_progress.show()
+
+    @Slot(int, int, str)
+    def update_progress(self, current, total, unit):
+        self.work_progress.setFormat(f"%v / %m {unit}")
+        self.work_progress.setRange(0, total)
+        self.work_progress.setValue(current)
 
     def start_batch(self, paths, destination):
         if self.batch or self.jobs.busy or not paths:
@@ -812,6 +835,7 @@ class Window(QMainWindow):
         self.batch = True
         self.batch_done = 0
         self.batch_total = len(paths)
+        self.show_progress(self.batch_total)
         self.batch_errors = []
         self.batch_review = []
         self.batch_devices = set()
@@ -826,6 +850,7 @@ class Window(QMainWindow):
             except OSError as error:
                 self.batch_errors.append(f"{path.name}: {error}")
                 self.batch_done += 1
+                self.work_progress.setValue(self.batch_done)
                 continue
             snapshot = (
                 copy.deepcopy(self.document)
@@ -953,6 +978,7 @@ class Window(QMainWindow):
             if error == "Cancelled":
                 return
             self.batch_done += 1
+            self.work_progress.setValue(self.batch_done)
             path = Path(token[2])
             if error:
                 self.batch_errors.append(f"{path.name}: {error}")
@@ -980,6 +1006,7 @@ class Window(QMainWindow):
                     self.current_changed(item)
 
     def idle(self):
+        self.work_progress.hide()
         self.cancelling = False
         if self.closing:
             self.close()
