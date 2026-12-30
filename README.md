@@ -55,7 +55,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 | 🔒 **Private by design** | After a one-time model download, everything runs locally. No uploads, no telemetry. |
 | 🛡️ **Safe exports** | Originals are never touched; replacing an existing PDF requires confirmation. PNG exports never overwrite existing files. |
 
-Supported formats: JPEG, PNG, WebP, BMP and single-image TIFF.
+Supported formats: JPEG, PNG, WebP, BMP, single-image TIFF and HEIC/HEIF stills (`.heic`, `.heif`).
 
 ---
 
@@ -356,6 +356,6 @@ packages, are summarized in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 🧭 Not included (yet)
 
-Subfolders, RAW, HEIC, animated images and multipage TIFFs are not processed.
+Subfolders, RAW, animated images and multi-image TIFF or HEIF files are not processed.
 There are no signed installers or AppImage, no specialized hair
 matting, and no Intel/OpenVINO acceleration.

@@ -1,11 +1,20 @@
 import errno
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from unframe_me.imaging import FACE_MODE, PERSON_MODE, Document, export_png, list_images, read_image
+from unframe_me.imaging import (
+    FACE_MODE,
+    PERSON_MODE,
+    Document,
+    export_png,
+    list_images,
+    read_image,
+    thumbnail,
+)
 from unframe_me.inference import associate_faces
 from unframe_me.paths import data_directory
 from unframe_me.storage import Store
@@ -26,6 +35,22 @@ def document(tmp_path):
     doc.boxes = np.array([[0, 0, 25, 40], [35, 0, 60, 40]])
     doc.detected = True
     return doc
+
+
+@pytest.mark.parametrize("suffix", [".HEIC", ".heif"])
+def test_heic_orientation_through_export(tmp_path, suffix):
+    source = Path(__file__).with_name("fixtures") / "rotated.heic"
+    path = tmp_path / f"photo{suffix}"
+    path.write_bytes(source.read_bytes())
+    assert list_images(tmp_path) == [path]
+
+    doc = Document.open(path)
+    assert doc.original_size == (64, 96)
+    assert doc.rgba[16, 32, 0] > 240  # Red above blue after clockwise rotation.
+    assert doc.rgba[80, 32, 2] > 240
+    np.testing.assert_array_equal(thumbnail(path), doc.rgba)
+    doc.edits[:] = 1
+    np.testing.assert_array_equal(read_image(export_png(doc, tmp_path)), doc.rgba)
 
 
 def test_selection_and_source_alpha(document):

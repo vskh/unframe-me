@@ -1,7 +1,7 @@
 # Third-party software and models
 
 Unframe Me portable packages include Python, PySide6/Qt, PyTorch,
-torchvision, NumPy, Pillow, OpenCV, platformdirs and their transitive
+torchvision, NumPy, Pillow, pi-heif, OpenCV, platformdirs and their transitive
 dependencies. These components retain their own licenses. Python distribution
 metadata and the license files included by upstream packaging hooks are preserved
 in the portable package; consult each upstream project for full terms.
@@ -40,6 +40,7 @@ dependencies, as installed from `uv.lock`, are compatible with that choice:
 | torchvision, NumPy, fsspec, networkx, MarkupSafe, Jinja2, sympy, mpmath, protobuf | BSD |
 | opencv-python-headless, ai-edge-litert, flatbuffers, ml_dtypes | Apache-2.0 |
 | Pillow | MIT-CMU |
+| pi-heif | BSD-3-Clause; binary wheels include libheif and libde265 under LGPL-3.0 (see `LICENSES_bundled.txt` in the distribution metadata for source links) |
 | platformdirs, filelock, backports.strenum, setuptools | MIT |
 | tqdm | MPL-2.0 AND MIT |
 | typing_extensions | PSF-2.0 |
