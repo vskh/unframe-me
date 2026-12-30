@@ -270,9 +270,9 @@ class Window(QMainWindow):
         self.selection_group = QButtonGroup(toggle)
         self.selection_buttons = {}
         for mode, text, tip, position in (
-            (PERSON_MODE, "Whole person", "Keep entire people, including hair and body.", "left"),
+            (PERSON_MODE, "Person", "Keep entire people, including hair and body.", "left"),
             (HEAD_MODE, "Head", "Keep the face, scalp, hair and ears without the neck.", "middle"),
-            (FACE_MODE, "Face only", "Keep just the face, without hair, ears or neck.", "right"),
+            (FACE_MODE, "Face", "Keep just the face, without hair, ears or neck.", "right"),
         ):
             button = QPushButton(text, objectName="segment")
             button.setProperty("position", position)

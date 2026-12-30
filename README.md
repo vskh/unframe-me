@@ -34,7 +34,7 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 > relying on them.
 
 > [!IMPORTANT]
-> **Non-commercial use only.** Head and Face only modes use a face-parsing model trained
+> **Non-commercial use only.** Head and Face modes use a face-parsing model trained
 > on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), whose
 > terms allow only non-commercial research and education. See
 > [Models and licenses](#-models-and-licenses).
@@ -45,9 +45,9 @@ by The Virtue ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), cropp
 
 | | |
 | --- | --- |
-| 🧍 **Whole person** | Cuts out each detected person, including hair, body and clothes. |
+| 🧍 **Person** | Cuts out each detected person, including hair, body and clothes. |
 | **Head** | Keeps the face, scalp, hair and ears, without the neck or body. |
-| 🙂 **Face only** | Keeps facial skin, eyebrows, eyes, glasses, nose and lips. Removes hair, ears, neck, hats and earrings. |
+| 🙂 **Face** | Keeps facial skin, eyebrows, eyes, glasses, nose and lips. Removes hair, ears, neck, hats and earrings. |
 | 👥 **Choose who stays** | Every detected person or face can be kept or excluded with one click. |
 | 🖌️ **Brush corrections** | **Erase** stray background or **Restore** missed areas, with undo. |
 | 📁 **Batch processing** | Select many photos and detect or export them in one go. |
@@ -133,7 +133,7 @@ and `face_parsing_resnet18.onnx`.
 ## 🚀 How to use
 
 1. **Open a folder** (Ctrl+O). Your photos appear in the gallery.
-2. **Pick what to keep** with the **Whole person | Head | Face only** toggle in the
+2. **Pick what to keep** with the **Person | Head | Face** toggle in the
    toolbar. The choice is remembered and used for export.
 3. **Detect.** In the **Process** toolbar section, use **Run current** (Ctrl+D)
    for the photo you're viewing, or **Run selected** for photos selected with
@@ -187,7 +187,7 @@ selecting multiple photos.
 ### Output files
 
 Cutouts are named `<photo>_<ext>_cutout.png`, with `_head` or `_face` before
-`_cutout` in Head or Face only mode. If a name is taken, a number is added instead of
+`_cutout` in Head or Face mode. If a name is taken, a number is added instead of
 overwriting. Exports use the original full resolution and orientation.
 Photos where nothing is selected are skipped and listed for review.
 
@@ -350,7 +350,7 @@ you choose to set them up.
 | --- | --- | --- |
 | [torchvision Mask R-CNN](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.detection.maskrcnn_resnet50_fpn.html) | Finding people | BSD-3-Clause code; COCO-trained [weights may carry their own terms](https://docs.pytorch.org/vision/stable/models.html) |
 | [OpenCV YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | Finding faces | [MIT](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE) |
-| [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing) BiSeNet ResNet18 | Head and Face only | MIT code; trained on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), **non-commercial research and education only** |
+| [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing) BiSeNet ResNet18 | Head and Face | MIT code; trained on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), **non-commercial research and education only** |
 
 Dependency licenses, including Qt's LGPL-3.0 terms for redistributing portable
 packages, are summarized in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
